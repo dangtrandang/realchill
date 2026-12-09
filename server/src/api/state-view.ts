@@ -247,6 +247,7 @@ export function buildCoreWorldState(
     last_heartbeat_day: string;
     time_scale: number;
     waiting_order_timeout_hours: number;
+    god_mode: number;
     is_hibernating: number;
     config_version: string;
   };
@@ -389,6 +390,7 @@ export function buildCoreWorldState(
       last_heartbeat_day: world.last_heartbeat_day,
       time_scale: world.time_scale,
       waiting_order_timeout_hours: world.waiting_order_timeout_hours,
+      god_mode: Boolean(world.god_mode),
       is_hibernating: Boolean(world.is_hibernating),
     },
     resources: {
@@ -430,8 +432,8 @@ export function buildEspState(
   hapticOverride?: EspStatePayload['haptic']
 ): EspStatePayload {
   const world = db
-    .prepare('SELECT state_rev, is_hibernating FROM worlds WHERE id = ?')
-    .get(worldId) as { state_rev: number; is_hibernating: number };
+    .prepare('SELECT state_rev, is_hibernating, god_mode FROM worlds WHERE id = ?')
+    .get(worldId) as { state_rev: number; is_hibernating: number; god_mode: number };
 
   const res = db
     .prepare('SELECT water, food, power, defense FROM base_resources WHERE world_id = ?')
@@ -448,6 +450,7 @@ export function buildEspState(
       .get(worldId) as { cnt: number }
   ).cnt;
 
+  const godMode = Boolean(world.god_mode);
   let alertPriority: EspStatePayload['alert_priority'] = 'NONE';
   if (pendingCrisisCount > 0) alertPriority = 'CRISIS';
   else if (exp?.phase === 'WAITING_ORDER') alertPriority = 'EVENT';
@@ -498,9 +501,9 @@ export function buildEspState(
       });
     }
   } else if (scav?.status === 'IDLE') {
-    const unlockedRows = db
-      .prepare('SELECT zone_id FROM zone_unlocks WHERE world_id = ?')
-      .all(worldId) as Array<{ zone_id: string }>;
+    const unlockedRows = world.god_mode
+      ? Object.keys(config.zones).map((zone_id) => ({ zone_id }))
+      : (db.prepare('SELECT zone_id FROM zone_unlocks WHERE world_id = ?').all(worldId) as Array<{ zone_id: string }>);
     for (const z of unlockedRows.slice(0, 4)) {
       const zName = config.zones[z.zone_id]?.name ?? z.zone_id;
       actions.push({

@@ -18,9 +18,10 @@ Game sinh tồn hậu tận thế **RTS bất đồng bộ chơi đơn (Solo)**,
   - [docs/01-world-design.md](docs/01-world-design.md) (`v2.1`) — Luật thế giới, `Realchill`, 4 giai đoạn, 3 hệ đe dọa.
   - [docs/02-server-spec.md](docs/02-server-spec.md) (`v1.1`) — Kiến trúc Backend lõi & API đa thiết bị.
   - [docs/03-phase2-tech-design.md](docs/03-phase2-tech-design.md) (`v1.1` — **Đã chốt 5 quyết định, sẵn sàng M2**) — Kiến trúc Phase 2 (`Threat Engine`, `Foreshadowing`, `Crisis Queue`, `Combat Resolver` 2 lớp, `Weather RSS/LLM` opt-in, `External NPC`, `Blind Vault`).
-- **Backend (`server/`):** Fastify v5 + `node:sqlite` (WAL, `3` migrations gồm `002_decoded_tapes.sql` và `003_phase2.sql`) + TypeScript + Zod + `15` file cấu hình YAML tại `content/world/`. Đã hoàn thiện toàn bộ Phase 1 (`idempotency_key` + Outbox batch sync, RTS timeline, offline catch-up, 3 modifier nghề nghiệp, giải mã `story_tape`, Bản Tin Radio Trạm 09 deterministic, SQLite online backup) và nền tảng **Milestone M1 Phase 2** (tách `buildings.condition` khỏi `buildings.status`, schema/loader Phase 2 fail-fast).
+- **Backend (`server/`):** Fastify v5 + `node:sqlite` (WAL, `4` migrations gồm `002_decoded_tapes.sql`, `003_phase2.sql` và `004_dev_mode.sql`) + TypeScript + Zod + `15` file cấu hình YAML tại `content/world/`. Đã hoàn thiện toàn bộ Phase 1 (`idempotency_key` + Outbox batch sync, RTS timeline, offline catch-up, 3 modifier nghề nghiệp, giải mã `story_tape`, Bản Tin Radio Trạm 09 deterministic, SQLite online backup), nền tảng **Milestone M1 Phase 2** và công cụ quản trị test God Mode/encounter.
 - **Web Companion & ESP32 Simulator (`web/`):** Vite 6 + React 19 + TypeScript với giao diện hồ sơ giấy cũ (*Sepia Parchment / Bunker Dossier*), 5 tab chức năng, 11 ảnh minh họa sepia tại `web/public/art/`, bản đồ 8 khu vực phân 4 tầng kèm mã màu nhận diện, và máy giả lập ST7789 `240×135` với hàng đợi Outbox offline bền qua `localStorage`.
 - **Kiểm thử (`server/tests/`):** `21/21` test PASS trên 4 file (`engine.test.ts`, `api.test.ts`, `phase1-product.test.ts`, `phase2-m1.test.ts`), bao gồm vòng đời chơi thật từ thế giới mới lên Tầng 4, nâng cấp DB Phase 1 → Phase 2, bảo toàn `buildings.condition` qua Heartbeat/Hibernation, Outbox offline/replay/stale, và restart DB trên đĩa.
+- **Công cụ test quản trị:** Có thể bật God Mode để bỏ một số điều kiện expedition, tăng `time_scale`, và chủ động phát encounter thử tới Simulator/ESP32.
 - **Bước kế tiếp:** Deploy stack lên VPS bằng Dockge (`https://t09.hongngochuyenhoc.com/`), sau đó tiếp tục triển khai **Milestone M2** (Weather Engine & RSS Side-Channel) theo lộ trình M2 → M6.
 
 ---
@@ -104,6 +105,17 @@ docker compose up -d --build
 - Trỏ Reverse Proxy (Nginx / Caddy / Cloudflare Tunnel) cho `https://t09.hongngochuyenhoc.com/` về `http://127.0.0.1:3000` (giữ header `X-Forwarded-Proto: https`).
 - Trong mục **Environment (`.env`)** trên Dockge, bắt buộc đặt `OWNER_PASSWORD=<mật khẩu mạnh>` và giữ `COOKIE_SECURE=true` (nếu test HTTP thuần không HTTPS thì đặt `COOKIE_SECURE=false`).
 - Kiểm tra container sống tại `https://t09.hongngochuyenhoc.com/api/v1/health`.
+
+### Công cụ kiểm thử trong Quản trị
+
+Trong tab **05. Lưu Trữ & Quản Trị**, khu vực **Cấu hình Thời gian & Chuyến đi** có:
+
+- **Tốc độ thời gian (`time_scale`)**: `1x / 5x / 20x / 100x`. Tăng tốc các mốc thời gian thế giới và các chuyến expedition mới; ví dụ chuyến gốc 20 phút ở `20x` còn xấp xỉ 1 phút ngoài đời (có thể thay đổi theo bonus/tốc độ nhân vật). Tốc độ không tăng xác suất encounter.
+- **Timeout `WAITING_ORDER`**: đặt thời gian game chờ người chơi trả lời event; `Tắt` nghĩa là không tự hết hạn.
+- **God Mode**: bật để bỏ điều kiện mở khóa khu vực, cấp Radio, vật phẩm mở khóa, stamina và chặn đi khu cấp cao khi căn cứ ngủ đông. Không bật bất tử, không tạo scavenger, không cho phép gửi đi khi scavenger bận/chưa có.
+- **Kích hoạt encounter thử**: cần có một expedition đang đi/khám phá; bấm nút để đưa chuyến đó ngay sang `WAITING_ORDER` với encounter cấu hình, bỏ qua roll xác suất. Lần đồng bộ state kế tiếp sẽ đưa sự kiện lên ESP32 thật và Simulator. Trả lời event bằng lựa chọn bình thường để chuyến đi tiếp tục.
+
+God Mode chỉ dành cho môi trường kiểm thử; tắt sau khi test để gameplay quay về luật thường.
 
 ### Lệnh kiểm tra
 

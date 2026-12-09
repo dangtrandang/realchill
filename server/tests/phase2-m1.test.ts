@@ -62,7 +62,7 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
             filename: string;
           }>
         ).map((r) => r.filename);
-        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql']);
+        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql']);
 
         const radio = upgradedDb
           .prepare("SELECT level, status, condition FROM buildings WHERE world_id = 'default' AND building_id = 'radio_station'")
@@ -130,7 +130,7 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
             filename: string;
           }>
         ).map((r) => r.filename);
-        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql']);
+        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql']);
 
         const state = buildCoreWorldState(db, config, 'default', now);
         expect(state.buildings).toHaveLength(5);

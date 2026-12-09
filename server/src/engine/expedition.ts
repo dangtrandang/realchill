@@ -174,24 +174,27 @@ export function dispatchExpedition(
     throw new DomainError('ERR_SCAVENGER_BUSY', 'Scavenger hiện không rảnh.');
   }
 
+  const godModeRow = db.prepare('SELECT god_mode FROM worlds WHERE id = ?').get(worldId) as { god_mode: number };
+  const godMode = Boolean(godModeRow?.god_mode);
+
   const unlocked = db
     .prepare('SELECT 1 FROM zone_unlocks WHERE world_id = ? AND zone_id = ?')
     .get(worldId, zoneId);
-  if (!unlocked) {
+  if (!godMode && !unlocked) {
     throw new DomainError('ERR_ZONE_LOCKED', `Khu vực ${zone.name} chưa được mở khóa.`);
   }
 
   const radioRow = db
     .prepare("SELECT level FROM buildings WHERE world_id = ? AND building_id = 'radio_station'")
     .get(worldId) as { level: number };
-  if (radioRow.level < zone.unlock.radio_station_level) {
+  if (!godMode && radioRow.level < zone.unlock.radio_station_level) {
     throw new DomainError(
       'ERR_ZONE_LOCKED',
       `Cần Trạm Radio Lv${zone.unlock.radio_station_level} để đi ${zone.name}.`
     );
   }
 
-  if (zone.unlock.permanent_unlock_required) {
+  if (!godMode && zone.unlock.permanent_unlock_required) {
     const perm = db
       .prepare('SELECT 1 FROM permanent_unlocks WHERE world_id = ? AND unlock_key = ?')
       .get(worldId, zone.unlock.permanent_unlock_required);
@@ -207,7 +210,7 @@ export function dispatchExpedition(
     .prepare('SELECT world_seed, time_scale, is_hibernating FROM worlds WHERE id = ?')
     .get(worldId) as { world_seed: string; time_scale: number; is_hibernating: number };
 
-  if (world.is_hibernating && zone.tier >= 3) {
+  if (!godMode && world.is_hibernating && zone.tier >= 3) {
     const res = db
       .prepare('SELECT water, power FROM base_resources WHERE world_id = ?')
       .get(worldId) as { water: number; power: number };
@@ -222,15 +225,15 @@ export function dispatchExpedition(
     }
   }
 
-  if (scav.stamina < zone.stamina_cost) {
+  if (!godMode && scav.stamina < zone.stamina_cost) {
     throw new DomainError(
       'ERR_INSUFFICIENT_RESOURCES',
       `Cần ${zone.stamina_cost} Thể lực để đi ${zone.name}.`
     );
   }
 
-  // Quyết định #2: Trừ toàn bộ stamina_cost ngay lúc xuất phát
-  const nextStamina = Math.max(0, scav.stamina - zone.stamina_cost);
+  // God Mode bypasses expedition resource restrictions; ordinary mode preserves stamina costs.
+  const nextStamina = godMode ? scav.stamina : Math.max(0, scav.stamina - zone.stamina_cost);
   db.prepare('UPDATE scavengers SET stamina = ?, status = ? WHERE id = ?').run(
     nextStamina,
     'ON_EXPEDITION',

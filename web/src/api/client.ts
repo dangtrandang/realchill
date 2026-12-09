@@ -111,11 +111,19 @@ export async function getLedger(beforeSeq?: number, limit = 30): Promise<{ items
 
 export async function adminUpdateSettings(body: {
   time_scale?: number;
+  god_mode?: boolean;
   waiting_order_timeout_hours?: 0 | 12 | 24 | 36;
-}): Promise<{ settings: { time_scale: number; waiting_order_timeout_hours: number } }> {
+}): Promise<{ settings: { time_scale: number; waiting_order_timeout_hours: number; god_mode: number } }> {
   return apiRequest('/api/v1/admin/settings', {
     method: 'PATCH',
     body: JSON.stringify(body),
+  });
+}
+
+export async function adminTriggerTestEncounter(encounter_id?: string): Promise<{ ok: boolean; expedition_id: string; event_title: string }> {
+  return apiRequest('/api/v1/admin/test-encounter', {
+    method: 'POST',
+    body: JSON.stringify({ encounter_id }),
   });
 }
 

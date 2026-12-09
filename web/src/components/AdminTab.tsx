@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   adminBootstrap,
+  adminTriggerTestEncounter,
   adminCreateDeviceToken,
   adminGetDeviceTokens,
   adminGetDevices,
@@ -37,6 +38,7 @@ export function AdminTab(props: {
 
   async function handleSettings(body: {
     time_scale?: number;
+    god_mode?: boolean;
     waiting_order_timeout_hours?: 0 | 12 | 24 | 36;
   }) {
     setBusy(true);
@@ -124,6 +126,41 @@ export function AdminTab(props: {
                 </button>
               ))}
             </div>
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <div className="muted" style={{ marginBottom: 6 }}>
+              God Mode: bỏ điều kiện mở khu vực, cấp độ Radio, stamina và ngủ đông; không bật bất tử.
+            </div>
+            <button
+              className={`btn ${state.world.god_mode ? 'btn-green' : ''}`}
+              disabled={busy}
+              onClick={() => void handleSettings({ god_mode: !state.world.god_mode })}
+            >
+              God Mode: {state.world.god_mode ? 'BẬT' : 'TẮT'}
+            </button>
+          </div>
+          <div className="subcard">
+            <strong>Kích hoạt kỳ ngộ thử nghiệm</strong>
+            <p className="muted">Gắn event vào chuyến đi đang hoạt động. ESP32 thật và Simulator sẽ nhận khi đồng bộ state tiếp theo.</p>
+            <button
+              className="btn btn-primary"
+              disabled={busy || !state.active_expedition || state.active_expedition.phase === 'WAITING_ORDER'}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const result = await adminTriggerTestEncounter();
+                  await onRefresh();
+                  onToast('ok', `Đã kích hoạt: ${result.event_title}`);
+                } catch (err) {
+                  onToast('error', (err as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Kích hoạt encounter thử
+            </button>
+            {!state.active_expedition && <span className="muted" style={{ marginLeft: 8 }}>Cần bắt đầu expedition trước.</span>}
           </div>
 
           <div>

@@ -18,12 +18,17 @@ const BootstrapBodySchema = z.object({
 
 const SettingsBodySchema = z.object({
   time_scale: z.number().min(1).max(1000).optional(),
+  god_mode: z.boolean().optional(),
   waiting_order_timeout_hours: z.union([
     z.literal(0),
     z.literal(12),
     z.literal(24),
     z.literal(36),
   ]).optional(),
+});
+
+const TestEncounterSchema = z.object({
+  encounter_id: z.string().min(1).max(80).optional(),
 });
 
 const CreateTokenSchema = z.object({
@@ -87,11 +92,55 @@ export function registerAdminRoutes(
           parsed.data.waiting_order_timeout_hours
         );
       }
+      if (parsed.data.god_mode !== undefined) {
+        db.prepare("UPDATE worlds SET god_mode = ? WHERE id = 'default'").run(
+          parsed.data.god_mode ? 1 : 0
+        );
+      }
     });
     const row = db
-      .prepare("SELECT time_scale, waiting_order_timeout_hours FROM worlds WHERE id = 'default'")
+      .prepare("SELECT time_scale, waiting_order_timeout_hours, god_mode FROM worlds WHERE id = 'default'")
       .get();
     return { ok: true, settings: row };
+  });
+
+  app.post('/api/v1/admin/test-encounter', { preHandler: ownerGuard }, async (req, reply) => {
+    const parsed = TestEncounterSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: { code: 'ERR_INVALID_PAYLOAD', message: parsed.error.message } });
+    }
+    const encounter = parsed.data.encounter_id
+      ? config.encounters.find((item) => item.id === parsed.data.encounter_id)
+      : config.encounters[0];
+    if (!encounter) {
+      return reply.code(404).send({ error: { code: 'ERR_NOT_FOUND', message: 'Không tìm thấy encounter.' } });
+    }
+    const result = withTx(db, () => {
+      advanceWorldTo(db, config, 'default', Date.now());
+      const exp = db.prepare("SELECT * FROM expeditions WHERE world_id = 'default' AND phase IN ('TRAVELING_OUT', 'EXPLORING') ORDER BY started_at_utc_ms DESC LIMIT 1").get() as
+        | { id: string; phase: string; elapsed_active_sec: number; travel_out_sec: number; explore_sec: number; phase_started_at_utc_ms: number; paused_at_utc_ms: number | null }
+        | undefined;
+      if (!exp) return { error: 'Cần có chuyến thám hiểm đang đi hoặc khám phá để gắn sự kiện.' };
+      const now = Date.now();
+      const payload = {
+        id: `dev_${encounter.id}_${now}`,
+        kind: 'ENCOUNTER',
+        title: `[TEST] ${encounter.title}`,
+        pages: encounter.pages,
+        choices: encounter.choices.map((choice) => ({ id: choice.id, label: choice.label })),
+      };
+      const elapsed = exp.phase === 'TRAVELING_OUT'
+        ? exp.travel_out_sec + exp.explore_sec * 0.5
+        : exp.elapsed_active_sec;
+      db.prepare(`UPDATE expeditions SET phase = 'WAITING_ORDER', elapsed_active_sec = ?, paused_at_utc_ms = ?, waiting_order_deadline_utc_ms = NULL, pending_event_json = ?, chosen_option_id = NULL WHERE id = ?`)
+        .run(elapsed, now, JSON.stringify(payload), exp.id);
+      db.prepare("UPDATE worlds SET state_rev = state_rev + 1 WHERE id = 'default'").run();
+      return { expedition_id: exp.id, event_title: payload.title };
+    });
+    if ('error' in result) {
+      return reply.code(409).send({ error: { code: 'ERR_SCAVENGER_BUSY', message: result.error } });
+    }
+    return { ok: true, ...result };
   });
 
   app.get('/api/v1/admin/backup', { preHandler: ownerGuard }, async (_req, reply) => {

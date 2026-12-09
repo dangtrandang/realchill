@@ -122,6 +122,7 @@ export interface CoreWorldState {
     last_heartbeat_day: string;
     time_scale: number;
     waiting_order_timeout_hours: number;
+    god_mode: boolean;
     is_hibernating: boolean;
   };
   resources: {

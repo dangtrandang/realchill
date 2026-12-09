@@ -1,0 +1,1 @@
+ALTER TABLE worlds ADD COLUMN god_mode INTEGER NOT NULL DEFAULT 0 CHECK (god_mode IN (0, 1));
