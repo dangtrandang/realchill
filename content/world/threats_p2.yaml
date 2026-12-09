@@ -1,0 +1,82 @@
+# Cấu hình 3 hệ đe dọa & chuỗi dấu hiệu Foreshadowing Phase 2
+threats:
+  mutant_beast:
+    name: "Thú biến dị"
+    pressure_group: "environment_physical"
+    base_daily_drift: 10
+    thresholds: { foreshadow_1: 35, foreshadow_2: 70, crisis: 100 }
+    cooldown_hours: 48
+    soft_deadline_hours: null
+    tribute_surcharge_pct: 0
+    mitigation:
+      label: "Đặt bẫy cửa hầm"
+      power_cost: 4
+      items: { scrap_metal: 3 }
+      pressure_reduction: 35
+      prepared_mitigation_pct: 20
+    foreshadow_templates:
+      stage_1:
+        title: "Dấu chân lớn quanh cửa xả"
+        detail: "Cảm biến ghi nhận tiếng cào và dấu chân thú lớn gần ống thoát Trạm 09."
+      stage_2:
+        title: "Đàn thú kéo xác về gần trạm"
+        detail: "Scavenger phát hiện dấu vết đàn thú áp sát hành lang ngoài. Có thể đặt bẫy phòng ngừa."
+    zone_exposure:
+      old_tenement: 8
+      abandoned_market: 10
+      flooded_metro: 12
+      container_port: 14
+
+  mutant_flora:
+    name: "Thực vật biến dị"
+    pressure_group: "environment_biological"
+    base_daily_drift: 8
+    thresholds: { foreshadow_1: 35, foreshadow_2: 70, crisis: 100 }
+    cooldown_hours: 48
+    soft_deadline_hours: null
+    tribute_surcharge_pct: 0
+    mitigation:
+      label: "Xả tẩy bào tử đường ống"
+      power_cost: 2
+      items: { clean_water: 1 }
+      pressure_reduction: 35
+      prepared_mitigation_pct: 25
+    foreshadow_templates:
+      stage_1:
+        title: "Rêu lạ bám lưới lọc ngoài"
+        detail: "Van hút gió ngoài có mảng rêu phát sáng và mùi bào tử nồng nhẹ."
+      stage_2:
+        title: "Bào tử xâm lấn ống dẫn nước"
+        detail: "Áp suất ống nước giảm do dây leo chui vào khe kỹ thuật. Cần súc xả ngay."
+    zone_exposure:
+      abandoned_market: 8
+      field_hospital: 12
+      flooded_metro: 14
+      research_lab: 16
+
+  roaming_raiders:
+    name: "Phiến quân lang thang"
+    pressure_group: "human_armed"
+    base_daily_drift: 7
+    thresholds: { foreshadow_1: 35, foreshadow_2: 70, crisis: 100 }
+    cooldown_hours: 48
+    soft_deadline_hours: 36
+    tribute_surcharge_pct: 25
+    mitigation:
+      label: "Xóa dấu & đổi tần số"
+      power_cost: 5
+      items: { cloth: 2 }
+      pressure_reduction: 30
+      prepared_mitigation_pct: 20
+    foreshadow_templates:
+      stage_1:
+        title: "Tín hiệu quét sóng gần trạm"
+        detail: "Trạm Radio bắt được liên lạc rời rạc của nhóm vũ trang lạ ngoài rìa khu cảng."
+      stage_2:
+        title: "Trinh sát phiến quân lảng vảng"
+        detail: "Có bóng người soi đèn quanh trục thông gió cũ. Có thể xóa dấu hoặc chuẩn bị đàm phán."
+    zone_exposure:
+      power_substation: 10
+      container_port: 14
+      research_lab: 14
+      broadcast_tower: 16

@@ -1,0 +1,63 @@
+# Cấu hình Combat 2 lớp, Sửa công trình & Gia cố Defense Phase 2
+base_defender_hp_floor: 15
+damaged_output_multiplier: 0.5
+
+fortify_base:
+  power_cost: 4
+  items: { scrap_metal: 3 }
+  defense_gain: 8
+
+building_repair_costs:
+  damaged:
+    "1": { power: 3, items: { scrap_metal: 3 } }
+    "2": { power: 4, items: { scrap_metal: 4 } }
+    "3": { power: 5, items: { scrap_metal: 5 } }
+    "4": { power: 6, items: { scrap_metal: 6 } }
+  contaminated:
+    "1": { power: 2, items: { clean_water: 1, cloth: 2 } }
+    "2": { power: 2, items: { clean_water: 2, cloth: 3 } }
+    "3": { power: 2, items: { clean_water: 2, cloth: 4 } }
+    "4": { power: 2, items: { clean_water: 3, cloth: 5 } }
+
+threat_ratings:
+  mutant_beast:
+    base_rating: 26
+    severity_step_pct: 35
+    loot_table:
+      - { item_id: mutant_tissue, min: 1, max: 3, weight: 70 }
+      - { item_id: scrap_metal,   min: 1, max: 3, weight: 30 }
+  mutant_flora:
+    base_rating: 24
+    severity_step_pct: 35
+    loot_table:
+      - { item_id: mutant_herb, min: 1, max: 3, weight: 70 }
+      - { item_id: clean_water, min: 1, max: 2, weight: 30 }
+  roaming_raiders:
+    base_rating: 30
+    severity_step_pct: 35
+    loot_table:
+      - { item_id: battery_cell,     min: 1, max: 2, weight: 40 }
+      - { item_id: electronic_parts, min: 1, max: 3, weight: 35 }
+      - { item_id: map_fragment,     min: 1, max: 1, weight: 25 }
+
+tactics:
+  FIGHT:
+    label: "Đánh trả trực diện"
+    force_mult: 1.15
+    damage_mult: 1.0
+    defense_loss_base: 4
+  COUNTERMEASURE:
+    label: "Dùng vật tư khắc chế"
+    force_mult: 1.25
+    damage_mult: 0.6
+    defense_loss_base: 2
+  RETREAT_FORTIFY:
+    label: "Cố thủ / Rút có bảo vệ"
+    force_mult: 0.85
+    damage_mult: 0.5
+    defense_loss_base: 6
+  NEGOTIATE:
+    label: "Đàm phán / Nộp cống"
+    force_mult: 1.0
+    damage_mult: 0.0
+    defense_loss_base: 0

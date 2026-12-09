@@ -1,0 +1,61 @@
+# Cấu hình 4 External NPC bền vững (Phase 2 — không reset khi Scavenger chết)
+npcs:
+  old_hung:
+    name: "Lão Hùng"
+    role: "Lái buôn chợ đen"
+    home_zones: [abandoned_market, container_port]
+    initial_trust: 0
+    trade_offers:
+      - id: hung_scrap_for_food
+        label: "Đổi phế liệu lấy đồ hộp"
+        give_items: { scrap_metal: 4 }
+        get_items: { canned_food: 2 }
+      - id: hung_tissue_for_battery
+        label: "Bán mô thú lấy cell pin"
+        give_items: { mutant_tissue: 2 }
+        get_items: { battery_cell: 1 }
+
+  dr_mai:
+    name: "Bác sĩ Mai"
+    role: "Y sĩ lang thang"
+    home_zones: [field_hospital, old_tenement]
+    initial_trust: 10
+    trade_offers:
+      - id: mai_herb_for_medkit
+        label: "Đổi dược thảo lấy thuốc"
+        give_items: { mutant_herb: 2 }
+        get_items: { herbal_medkit: 1 }
+      - id: mai_cloth_for_radaway
+        label: "Đổi vải + nước lấy giải xạ"
+        give_items: { cloth: 3, clean_water: 1 }
+        get_items: { rad_away: 1 }
+
+  tuan_spark:
+    name: "Kỹ sư Toàn"
+    role: "Thợ điện ẩn dật"
+    home_zones: [power_substation, flooded_metro]
+    initial_trust: 0
+    trade_offers:
+      - id: tuan_parts_for_alloy
+        label: "Đổi linh kiện lấy hợp kim"
+        give_items: { electronic_parts: 3 }
+        get_items: { alloy_plate: 1 }
+      - id: tuan_scrap_for_parts
+        label: "Đổi phế liệu lấy linh kiện"
+        give_items: { scrap_metal: 5 }
+        get_items: { electronic_parts: 2 }
+
+  red_crow:
+    name: "Quạ Đỏ"
+    role: "Thủ lĩnh băng vùng cảng"
+    home_zones: [container_port, research_lab]
+    initial_trust: -10
+    trade_offers:
+      - id: crow_food_for_map
+        label: "Nộp đồ hộp đổi mảnh bản đồ"
+        give_items: { canned_food: 3 }
+        get_items: { map_fragment: 1 }
+      - id: crow_battery_for_alloy
+        label: "Đổi pin lấy tấm hợp kim"
+        give_items: { battery_cell: 2 }
+        get_items: { alloy_plate: 2 }

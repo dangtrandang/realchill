@@ -1,0 +1,206 @@
+# Cấu hình 12 mã thời tiết Phase 2 (Fallback deterministic + RSS keyword mapping)
+weather_codes:
+  CLEAR_SIGNAL:
+    label: "Trời quang tần số ổn định"
+    esp_bulletin: "THOI TIET: Troi quang, song sach, san xuat on dinh."
+    web_bulletin: "Khí quyển quanh Trạm 09 quang đãng. Tín hiệu bộ đàm ổn định, thích hợp cho thám hiểm và bảo trì."
+    keywords: ["sunny", "clear", "nắng", "quang", "bình yên"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 0
+      power_prod_delta: 2
+      expedition_rad_delta: 0
+      loot_bonus_pct: 0
+      beast_pressure_bias: 0
+      flora_pressure_bias: 0
+      raider_pressure_bias: 0
+      beast_power_pct: 0
+      flora_rad_pct: 0
+      raider_aggro_pct: 0
+  SOLAR_FLARE:
+    label: "Bão Mặt Trời"
+    esp_bulletin: "THOI TIET: Bao mat troi (+Dien, tang ap luc Thu bien di)."
+    web_bulletin: "Bức xạ mặt trời tăng cao. Lưới pin sạc mạnh hơn nhưng ngoài thực địa nóng gắt và dễ kích động thú biến dị."
+    keywords: ["solar", "heat", "nắng nóng", "bão mặt trời", "nhiệt"]
+    modifiers:
+      water_drain_delta: 2
+      food_drain_delta: 0
+      power_prod_delta: 4
+      expedition_rad_delta: 3
+      loot_bonus_pct: 0
+      beast_pressure_bias: 10
+      flora_pressure_bias: 0
+      raider_pressure_bias: 0
+      beast_power_pct: 10
+      flora_rad_pct: 0
+      raider_aggro_pct: 0
+  TOXIC_FOG:
+    label: "Sương mù độc hại"
+    esp_bulletin: "THOI TIET: Suong doc (+Xa thuc dia, kich thich Thuc vat)."
+    web_bulletin: "Lớp sương mù mang bào tử bao phủ vùng thấp, tăng nhiễm xạ khi ra ngoài và kích thích thực vật biến dị lan rộng."
+    keywords: ["fog", "smog", "toxic", "sương", "ô nhiễm", "khói bụi"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 0
+      power_prod_delta: 0
+      expedition_rad_delta: 4
+      loot_bonus_pct: 0
+      beast_pressure_bias: 0
+      flora_pressure_bias: 12
+      raider_pressure_bias: 0
+      beast_power_pct: 0
+      flora_rad_pct: 15
+      raider_aggro_pct: 0
+  ACID_RAIN:
+    label: "Mưa axit"
+    esp_bulletin: "THOI TIET: Mua axit (-Dien mat troi, tang ap luc Thuc vat)."
+    web_bulletin: "Mưa axit nhẹ ăn mòn tấm pin và kéo theo bào tử rêu mốc quanh cửa xả Trạm 09."
+    keywords: ["rain", "storm", "acid", "mưa", "bão", "lũ"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 1
+      power_prod_delta: -2
+      expedition_rad_delta: 3
+      loot_bonus_pct: 0
+      beast_pressure_bias: 0
+      flora_pressure_bias: 10
+      raider_pressure_bias: 0
+      beast_power_pct: 0
+      flora_rad_pct: 12
+      raider_aggro_pct: 0
+  SCAVENGER_BOOM:
+    label: "Cơ hội thu gom"
+    esp_bulletin: "THOI TIET: Gió thoang de di chuyen (+10% loot thuc dia)."
+    web_bulletin: "Tầm nhìn tốt và gió thuận giúp Scavenger dễ phát hiện kho hàng còn sót lại ngoài thực địa."
+    keywords: ["economy", "supply", "trade", "hàng hóa", "kho", "thuận lợi"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 0
+      power_prod_delta: 0
+      expedition_rad_delta: -1
+      loot_bonus_pct: 10
+      beast_pressure_bias: 0
+      flora_pressure_bias: 0
+      raider_pressure_bias: 0
+      beast_power_pct: 0
+      flora_rad_pct: 0
+      raider_aggro_pct: 0
+  RAIDER_ALERT:
+    label: "Động tĩnh Phiến quân"
+    esp_bulletin: "THOI TIET: Song la quanh cang (Canh giac Phien quan)."
+    web_bulletin: "Nhiều tín hiệu bộ đàm mã hóa xuất hiện quanh tuyến đường cảng. Phiến quân lang thang hoạt động mạnh hơn bình thường."
+    keywords: ["conflict", "security", "police", "cướp", "an ninh", "xung đột"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 0
+      power_prod_delta: 0
+      expedition_rad_delta: 0
+      loot_bonus_pct: 0
+      beast_pressure_bias: 0
+      flora_pressure_bias: 0
+      raider_pressure_bias: 12
+      beast_power_pct: 0
+      flora_rad_pct: 0
+      raider_aggro_pct: 15
+  POWER_SURGE:
+    label: "Tăng áp điện từ"
+    esp_bulletin: "THOI TIET: Tang ap luoi (+3 Dien/ngay)."
+    web_bulletin: "Dòng cảm ứng tầng khí quyển giúp hệ thống pin Trạm 09 nạp thêm điện dự phòng."
+    keywords: ["power", "energy", "grid", "điện", "năng lượng", "sét"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 0
+      power_prod_delta: 3
+      expedition_rad_delta: 0
+      loot_bonus_pct: 0
+      beast_pressure_bias: 4
+      flora_pressure_bias: 0
+      raider_pressure_bias: 0
+      beast_power_pct: 0
+      flora_rad_pct: 0
+      raider_aggro_pct: 0
+  SUPPLY_SCARCITY:
+    label: "Khan hiếm tầng mặt"
+    esp_bulletin: "THOI TIET: Kho hanh (+2 Nuoc tieu hao/ngay)."
+    web_bulletin: "Không khí khô nóng kéo dài làm tăng mức tiêu hao nước sạch và lương thực dự trữ của Trạm 09."
+    keywords: ["drought", "shortage", "inflation", "khô hạn", "khan hiếm", "thiếu"]
+    modifiers:
+      water_drain_delta: 2
+      food_drain_delta: 1
+      power_prod_delta: 0
+      expedition_rad_delta: 0
+      loot_bonus_pct: 0
+      beast_pressure_bias: 4
+      flora_pressure_bias: 0
+      raider_pressure_bias: 4
+      beast_power_pct: 0
+      flora_rad_pct: 0
+      raider_aggro_pct: 0
+  STATIC_STORM:
+    label: "Nhiễu sóng tĩnh"
+    esp_bulletin: "THOI TIET: Nhieu song ngan (-1 Dien, kho bat tin hieu)."
+    web_bulletin: "Nhiễu điện từ nhẹ gây rè tần số bộ đàm; chuyến đi cần cẩn trọng trước bẫy ngoài thực địa."
+    keywords: ["radio", "outage", "blackout", "nhiễu", "mất mạng", "gián đoạn"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 0
+      power_prod_delta: -1
+      expedition_rad_delta: 1
+      loot_bonus_pct: 0
+      beast_pressure_bias: 0
+      flora_pressure_bias: 0
+      raider_pressure_bias: 6
+      beast_power_pct: 0
+      flora_rad_pct: 0
+      raider_aggro_pct: 5
+  COOL_BREEZE:
+    label: "Gió mát tầng hầm"
+    esp_bulletin: "THOI TIET: Gio mat (-1 Nuoc tieu hao, giam nhiem xa)."
+    web_bulletin: "Luồng gió sạch thổi qua khu vực cũ giúp giảm bớt tích tụ bụi phóng xạ ngoài đường."
+    keywords: ["cool", "breeze", "wind", "mát", "gió nhẹ", "dịu"]
+    modifiers:
+      water_drain_delta: -1
+      food_drain_delta: 0
+      power_prod_delta: 0
+      expedition_rad_delta: -2
+      loot_bonus_pct: 5
+      beast_pressure_bias: -2
+      flora_pressure_bias: -2
+      raider_pressure_bias: 0
+      beast_power_pct: 0
+      flora_rad_pct: 0
+      raider_aggro_pct: 0
+  BLACK_MARKET:
+    label: "Phiên chợ chui vùng cảng"
+    esp_bulletin: "THOI TIET: Co dau hieu giao thuong quanh Cho & Cang."
+    web_bulletin: "Các nhóm buôn lậu xuất hiện rải rác quanh khu công nghiệp, tăng cơ hội tìm hàng nhưng cũng kéo theo phiến quân."
+    keywords: ["market", "smuggle", "price", "chợ", "buôn", "giao dịch"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 0
+      power_prod_delta: 0
+      expedition_rad_delta: 0
+      loot_bonus_pct: 8
+      beast_pressure_bias: 0
+      flora_pressure_bias: 0
+      raider_pressure_bias: 8
+      beast_power_pct: 0
+      flora_rad_pct: 0
+      raider_aggro_pct: 8
+  ANOMALY_SPIKE:
+    label: "Đột biến bức xạ"
+    esp_bulletin: "THOI TIET: Xung buc xa tang (+Xa, Thu bien di manh hon)."
+    web_bulletin: "Chỉ số Geiger tăng bất thường ở vùng ngoài, kích thích đàn thú biến dị hoạt động dữ dội hơn."
+    keywords: ["radiation", "quake", "anomaly", "bức xạ", "động đất", "dị biến"]
+    modifiers:
+      water_drain_delta: 0
+      food_drain_delta: 0
+      power_prod_delta: 1
+      expedition_rad_delta: 5
+      loot_bonus_pct: 5
+      beast_pressure_bias: 12
+      flora_pressure_bias: 6
+      raider_pressure_bias: 0
+      beast_power_pct: 15
+      flora_rad_pct: 10
+      raider_aggro_pct: 0

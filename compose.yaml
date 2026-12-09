@@ -5,16 +5,39 @@ services:
       dockerfile: Dockerfile
     container_name: realchill
     restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
     ports:
-      - "${PORT:-3000}:3000"
+      - "${HOST_PORT:-3000}:3000"
     environment:
+      NODE_ENV: production
+      TZ: ${DISPLAY_TZ:-Asia/Ho_Chi_Minh}
       PORT: "3000"
       DB_PATH: /app/data/game.db
       CONTENT_DIR: /app/content/world
       DISPLAY_TZ: ${DISPLAY_TZ:-Asia/Ho_Chi_Minh}
+      PUBLIC_URL: ${PUBLIC_URL:-https://t09.hongngochuyenhoc.com}
+      # QUAN TRỌNG: Đổi OWNER_PASSWORD thật mạnh trong .env của Dockge trước khi deploy!
       OWNER_PASSWORD: ${OWNER_PASSWORD:-change-me-strong-password}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       BOOTSTRAP_DEVICE_TOKEN: ${BOOTSTRAP_DEVICE_TOKEN:-}
     volumes:
       - ./data:/app/data
       - ./content:/app/content:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

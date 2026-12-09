@@ -50,6 +50,14 @@ items:
     name: "Lõi năng lượng"
     category: material
     usable: false
+  mutant_tissue:
+    name: "Mô thú biến dị"
+    category: material
+    usable: false
+  mutant_herb:
+    name: "Dược thảo biến dị"
+    category: material
+    usable: false
 
   filter_mask:
     name: "Mặt nạ lọc"

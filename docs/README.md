@@ -9,9 +9,10 @@ Bộ tài liệu đặc tả kiến trúc và triển khai theo từng khu vực
 | STT | Tài liệu | Phạm vi | Trạng thái |
 | :--- | :--- | :--- | :--- |
 | **01** | [01-world-design.md](01-world-design.md) | **Kịch bản Thế giới & Luật chơi (Bản hợp nhất v2.1):** Tầm nhìn, `Realchill` + `CRISIS_PENDING`, bối cảnh Trạm 09, 4 giai đoạn triển khai, 3 hệ đe dọa (Thú / Thực vật / Phiến quân), `Foreshadowing Chain`, xã hội & tư pháp, và danh sách đầu việc bàn giao sang Backend | **Đã chốt Nhóm A — Sẵn sàng sang 02** |
-| **02** | [02-server-spec.md](02-server-spec.md) | **Đặc tả Server xử lý:** Kiến trúc API độc lập thiết bị (ESP32 / Web / Android tương lai), Owner Auth + Device Token, RTS Timeline, `Daily Heartbeat` + phục hồi ngủ đông, Transaction & Idempotency, World Bootstrap, SQLite (`node:sqlite`) + Event Ledger, YAML + Zod, `Combat Resolver` I/O, Dockge | **Đã chốt v1.1 — Triển khai Phase 1** |
-| **03** | `03-web-admin-spec.md` | **Đặc tả Web Companion & Admin:** Bản đồ Point-and-Click, kho đồ Random Stat, quản lý xã hội/điều tra (GĐ3–4), ESP32 Simulator `240×135`, cấu hình RSS/tốc độ, Blind Vault chống spoil | *Chờ chốt 02* |
-| **04** | `04-esp32-client-spec.md` | **Đặc tả Client `GameApp` trên `especc`:** Tích hợp vào Carousel `firmware_v1`, NVS Cache + Outbox offline, Smooth Font tiếng Việt, đồng bộ Wi-Fi & tiết kiệm pin | *Chờ chốt 02* |
+| **02** | [02-server-spec.md](02-server-spec.md) | **Đặc tả Server xử lý:** Kiến trúc API độc lập thiết bị (ESP32 / Web / Android tương lai), Owner Auth + Device Token, RTS Timeline, `Daily Heartbeat` + phục hồi ngủ đông, Transaction & Idempotency, World Bootstrap, SQLite (`node:sqlite`) + Event Ledger, YAML + Zod, `Combat Resolver` I/O, Dockge | **Đã hoàn thiện Phase 1 (`15/15` test PASS)** |
+| **03** | [03-phase2-tech-design.md](03-phase2-tech-design.md) | **Phase 2 Technical Design v1.1:** Audit thực tế, kiến trúc Async Side-Channel vs. Sync Core, Threat Engine, Foreshadowing, Crisis Queue (max `2`, cooldown `48h`, `36h` soft deadline), Combat Resolver 2 lớp (`hp >= 15` thủ trạm), Weather RSS/LLM opt-in, 4 External NPC, Blind Vault, Migration `003_phase2.sql` & Milestone M1–M6 | **Đã chốt v1.1 — Sẵn sàng triển khai M1** |
+| **04** | `03-web-admin-spec.md` *(dự kiến)* | **Đặc tả Web Companion & Admin:** Bản đồ Point-and-Click, kho đồ Random Stat, quản lý xã hội/điều tra (GĐ3–4), ESP32 Simulator `240×135`, cấu hình RSS/tốc độ, Blind Vault chống spoil | *Đã có UI Phase 1* |
+| **05** | `04-esp32-client-spec.md` *(dự kiến)* | **Đặc tả Client `GameApp` trên `especc`:** Tích hợp vào Carousel `firmware_v1`, NVS Cache + Outbox offline, Smooth Font tiếng Việt, đồng bộ Wi-Fi & tiết kiệm pin | *Sẵn sàng tích hợp sau Phase 1/2* |
 
 ---
 

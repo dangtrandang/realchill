@@ -4,14 +4,19 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import {
   BackgroundsConfigSchema,
+  BlindVaultFallbackConfigSchema,
   BootstrapSchema,
   BuildingsConfigSchema,
+  CombatP2ConfigSchema,
   EncountersP1Schema,
+  ExternalNpcsP2ConfigSchema,
   GearAndAffixesConfigSchema,
   ItemsConfigSchema,
   RecipesConfigSchema,
   ResourcesConfigSchema,
   StoryTapesConfigSchema,
+  ThreatsP2ConfigSchema,
+  WeatherP2ConfigSchema,
   ZonesConfigSchema,
 } from './schemas.js';
 
@@ -28,6 +33,13 @@ export interface GameConfig {
   zones: z.infer<typeof ZonesConfigSchema>['zones'];
   encounters: z.infer<typeof EncountersP1Schema>['encounters'];
   storyTapes: z.infer<typeof StoryTapesConfigSchema>['story_tapes'];
+  phase2: {
+    weather: z.infer<typeof WeatherP2ConfigSchema>['weather_codes'];
+    threats: z.infer<typeof ThreatsP2ConfigSchema>['threats'];
+    combat: z.infer<typeof CombatP2ConfigSchema>;
+    externalNpcs: z.infer<typeof ExternalNpcsP2ConfigSchema>['npcs'];
+    blindVaultFallback: z.infer<typeof BlindVaultFallbackConfigSchema>['entries'];
+  };
 }
 
 function readAndValidate<T extends z.ZodTypeAny>(
@@ -59,6 +71,15 @@ export function loadGameConfig(contentDir: string): GameConfig {
   const zonesDoc = readAndValidate(contentDir, 'zones.yaml', ZonesConfigSchema);
   const encountersDoc = readAndValidate(contentDir, 'encounters_p1.yaml', EncountersP1Schema);
   const storyTapesDoc = readAndValidate(contentDir, 'story_tapes.yaml', StoryTapesConfigSchema);
+  const weatherP2Doc = readAndValidate(contentDir, 'weather_p2.yaml', WeatherP2ConfigSchema);
+  const threatsP2Doc = readAndValidate(contentDir, 'threats_p2.yaml', ThreatsP2ConfigSchema);
+  const combatP2Doc = readAndValidate(contentDir, 'combat_p2.yaml', CombatP2ConfigSchema);
+  const externalNpcsP2Doc = readAndValidate(contentDir, 'external_npcs_p2.yaml', ExternalNpcsP2ConfigSchema);
+  const blindVaultFallbackDoc = readAndValidate(
+    contentDir,
+    'blind_vault_fallback.yaml',
+    BlindVaultFallbackConfigSchema
+  );
 
   const itemIds = new Set(Object.keys(itemsDoc.items));
   const zoneIds = new Set(Object.keys(zonesDoc.zones));
@@ -120,6 +141,66 @@ export function loadGameConfig(contentDir: string): GameConfig {
     }
   }
 
+  for (const [tId, threat] of Object.entries(threatsP2Doc.threats)) {
+    for (const itemId of Object.keys(threat.mitigation.items)) {
+      if (!itemIds.has(itemId)) {
+        throw new Error(`threats_p2.yaml ${tId} unknown mitigation item_id: ${itemId}`);
+      }
+    }
+    for (const zId of Object.keys(threat.zone_exposure)) {
+      if (!zoneIds.has(zId)) {
+        throw new Error(`threats_p2.yaml ${tId} unknown zone_exposure zone_id: ${zId}`);
+      }
+    }
+  }
+
+  for (const itemId of Object.keys(combatP2Doc.fortify_base.items)) {
+    if (!itemIds.has(itemId)) {
+      throw new Error(`combat_p2.yaml fortify_base unknown item_id: ${itemId}`);
+    }
+  }
+  for (const cond of ['damaged', 'contaminated'] as const) {
+    for (const [lv, costCfg] of Object.entries(combatP2Doc.building_repair_costs[cond])) {
+      for (const itemId of Object.keys(costCfg.items)) {
+        if (!itemIds.has(itemId)) {
+          throw new Error(`combat_p2.yaml repair ${cond} lv ${lv} unknown item_id: ${itemId}`);
+        }
+      }
+    }
+  }
+  for (const [tId, rating] of Object.entries(combatP2Doc.threat_ratings)) {
+    for (const entry of rating.loot_table) {
+      if (!itemIds.has(entry.item_id)) {
+        throw new Error(`combat_p2.yaml ${tId} unknown loot_table item_id: ${entry.item_id}`);
+      }
+    }
+  }
+
+  for (const [npcId, npc] of Object.entries(externalNpcsP2Doc.npcs)) {
+    for (const zId of npc.home_zones) {
+      if (!zoneIds.has(zId)) {
+        throw new Error(`external_npcs_p2.yaml ${npcId} unknown home_zone: ${zId}`);
+      }
+    }
+    for (const offer of npc.trade_offers) {
+      for (const itemId of [...Object.keys(offer.give_items), ...Object.keys(offer.get_items)]) {
+        if (!itemIds.has(itemId)) {
+          throw new Error(`external_npcs_p2.yaml ${npcId}/${offer.id} unknown item_id: ${itemId}`);
+        }
+      }
+    }
+  }
+
+  for (const bv of blindVaultFallbackDoc.entries) {
+    for (const choice of bv.choices) {
+      for (const itemId of Object.keys(choice.outcome.items)) {
+        if (!itemIds.has(itemId)) {
+          throw new Error(`blind_vault_fallback.yaml ${bv.id}/${choice.id} unknown item_id: ${itemId}`);
+        }
+      }
+    }
+  }
+
   return {
     bootstrap,
     resources,
@@ -133,5 +214,12 @@ export function loadGameConfig(contentDir: string): GameConfig {
     zones: zonesDoc.zones,
     encounters: encountersDoc.encounters,
     storyTapes: storyTapesDoc.story_tapes,
+    phase2: {
+      weather: weatherP2Doc.weather_codes,
+      threats: threatsP2Doc.threats,
+      combat: combatP2Doc,
+      externalNpcs: externalNpcsP2Doc.npcs,
+      blindVaultFallback: blindVaultFallbackDoc.entries,
+    },
   };
 }

@@ -719,7 +719,7 @@ describe('Realchill Phase 1 Product Completion & E2E Scenarios', () => {
       db.prepare(
         `INSERT INTO crises (
           id, world_id, threat_system, cause_chain_key, severity, status, title, payload_json, created_at_utc_ms
-        ) VALUES ('crisis_test_1', 'default', 'mutant_fauna', 'chain_1', 2, 'CRISIS_PENDING', 'Đàn thú áp sát cửa hầm', '{}', ?)`
+        ) VALUES ('crisis_test_1', 'default', 'mutant_beast', 'chain_1', 2, 'CRISIS_PENDING', 'Đàn thú áp sát cửa hầm', '{}', ?)`
       ).run(now);
 
       withTx(db, () => advanceWorldTo(db, config, 'default', now + 5 * 24 * 3600_000));

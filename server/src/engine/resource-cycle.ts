@@ -1,6 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { BuildingCondition } from '../config/schemas.js';
 import type { GameConfig } from '../config/yaml-loader.js';
 import { appendLedger } from './ledger.js';
+
+export type { BuildingCondition };
 
 export interface BaseResourcesRow {
   world_id: string;
@@ -29,6 +32,20 @@ export function getBuildingLevels(
   return map;
 }
 
+export function getBuildingConditions(
+  db: DatabaseSync,
+  worldId: string
+): Record<string, BuildingCondition> {
+  const rows = db
+    .prepare('SELECT building_id, condition FROM buildings WHERE world_id = ?')
+    .all(worldId) as Array<{ building_id: string; condition: BuildingCondition }>;
+  const map: Record<string, BuildingCondition> = {};
+  for (const r of rows) {
+    map[r.building_id] = r.condition;
+  }
+  return map;
+}
+
 export function recomputeHibernationState(
   db: DatabaseSync,
   config: GameConfig,
@@ -49,6 +66,7 @@ export function recomputeHibernationState(
   const purifierStatus = res.power > floor ? 'ACTIVE' : 'PAUSED_HIBERNATION';
   const gardenStatus = res.power > floor && res.water > floor ? 'ACTIVE' : 'PAUSED_HIBERNATION';
 
+  // CHỈ cập nhật cột status (ACTIVE | PAUSED_HIBERNATION); TUYỆT ĐỐI không ghi đè cột condition.
   const updateBld = db.prepare(
     'UPDATE buildings SET status = ?, updated_at_utc_ms = ? WHERE world_id = ? AND building_id = ?'
   );
@@ -86,15 +104,29 @@ export function applyDailyHeartbeat(
     .prepare('SELECT * FROM base_resources WHERE world_id = ?')
     .get(worldId) as unknown as BaseResourcesRow;
   const levels = getBuildingLevels(db, worldId);
+  const conditions = getBuildingConditions(db, worldId);
   const floor = config.resources.floor;
+  const condMult = config.phase2.combat.damaged_output_multiplier;
+
+  const applyCondition = (rawOut: number, cond?: BuildingCondition) =>
+    cond && cond !== 'INTACT' ? Math.floor(rawOut * condMult) : rawOut;
 
   const solarLv = String(levels.solar_grid ?? 1);
   const purifierLv = String(levels.water_purifier ?? 1);
   const gardenLv = String(levels.hydroponic_garden ?? 1);
 
-  const solarOut = config.buildings.solar_grid?.levels[solarLv]?.power_per_day ?? 6;
-  const purifierOut = config.buildings.water_purifier?.levels[purifierLv]?.water_per_day ?? 4;
-  const gardenOut = config.buildings.hydroponic_garden?.levels[gardenLv]?.food_per_day ?? 4;
+  const solarOut = applyCondition(
+    config.buildings.solar_grid?.levels[solarLv]?.power_per_day ?? 6,
+    conditions.solar_grid
+  );
+  const purifierOut = applyCondition(
+    config.buildings.water_purifier?.levels[purifierLv]?.water_per_day ?? 4,
+    conditions.water_purifier
+  );
+  const gardenOut = applyCondition(
+    config.buildings.hydroponic_garden?.levels[gardenLv]?.food_per_day ?? 4,
+    conditions.hydroponic_garden
+  );
 
   // Bước 2: Sản xuất thụ động (solar_grid luôn hoạt động để tạo đường phục hồi)
   let nextPower = Math.min(res.power_max, res.power + solarOut);

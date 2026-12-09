@@ -12,13 +12,16 @@ Game sinh tồn hậu tận thế **RTS bất đồng bộ chơi đơn (Solo)**,
 
 ---
 
-## 2. Trạng thái hiện tại (Hoàn thiện Phase 1 — Đã kiểm chứng tiến trình Tầng 1 → Tầng 4)
+## 2. Trạng thái hiện tại (Phase 1 Hoàn thiện + Phase 2 Tech Design v1.1 + Milestone M1 Complete)
 
-- **Đặc tả thiết kế:** Đã chốt [docs/01-world-design.md](docs/01-world-design.md) (`v2.1`) và [docs/02-server-spec.md](docs/02-server-spec.md) (`v1.1`).
-- **Backend Phase 1 (`server/`):** Fastify v5 + `node:sqlite` (WAL, 2 migrations gồm `002_decoded_tapes.sql`) + TypeScript + Zod + 10 file cấu hình YAML tại `content/world/` (gồm `story_tapes.yaml`). Hỗ trợ xác thực chủ sở hữu qua cookie session, `device_tokens` thu hồi được cho ESP32, `idempotency_key` + Outbox batch sync, RTS timeline, offline catch-up an toàn khi đổi `time_scale`, 3 modifier nghề nghiệp, giải mã `story_tape`, Bản Tin Radio Trạm 09 deterministic từ dữ liệu thật, và SQLite online backup.
+- **Đặc tả thiết kế:**
+  - [docs/01-world-design.md](docs/01-world-design.md) (`v2.1`) — Luật thế giới, `Realchill`, 4 giai đoạn, 3 hệ đe dọa.
+  - [docs/02-server-spec.md](docs/02-server-spec.md) (`v1.1`) — Kiến trúc Backend lõi & API đa thiết bị.
+  - [docs/03-phase2-tech-design.md](docs/03-phase2-tech-design.md) (`v1.1` — **Đã chốt 5 quyết định, sẵn sàng M2**) — Kiến trúc Phase 2 (`Threat Engine`, `Foreshadowing`, `Crisis Queue`, `Combat Resolver` 2 lớp, `Weather RSS/LLM` opt-in, `External NPC`, `Blind Vault`).
+- **Backend (`server/`):** Fastify v5 + `node:sqlite` (WAL, `3` migrations gồm `002_decoded_tapes.sql` và `003_phase2.sql`) + TypeScript + Zod + `15` file cấu hình YAML tại `content/world/`. Đã hoàn thiện toàn bộ Phase 1 (`idempotency_key` + Outbox batch sync, RTS timeline, offline catch-up, 3 modifier nghề nghiệp, giải mã `story_tape`, Bản Tin Radio Trạm 09 deterministic, SQLite online backup) và nền tảng **Milestone M1 Phase 2** (tách `buildings.condition` khỏi `buildings.status`, schema/loader Phase 2 fail-fast).
 - **Web Companion & ESP32 Simulator (`web/`):** Vite 6 + React 19 + TypeScript với giao diện hồ sơ giấy cũ (*Sepia Parchment / Bunker Dossier*), 5 tab chức năng, 11 ảnh minh họa sepia tại `web/public/art/`, bản đồ 8 khu vực phân 4 tầng kèm mã màu nhận diện, và máy giả lập ST7789 `240×135` với hàng đợi Outbox offline bền qua `localStorage`.
-- **Kiểm thử Phase 1 (`server/tests/`):** `15/15` test PASS trên 3 file (`engine.test.ts`, `api.test.ts`, `phase1-product.test.ts`), gồm vòng đời chơi thật từ thế giới mới đến mở khóa & hoàn thành Tầng 4 (`research_lab`) không dùng đồ bơm sẵn, restart DB trên đĩa, modifier nghề nghiệp, Outbox offline/replay/stale, và ưu tiên `CRISIS_PENDING`.
-- **Bước kế tiếp:** Tích hợp `GameApp` lên phần cứng ESP32-S3 thật (`especc`) hoặc lập kế hoạch triển khai Phase 2 (Combat, 3 hệ đe dọa, RSS/LLM & Blind Vault).
+- **Kiểm thử (`server/tests/`):** `21/21` test PASS trên 4 file (`engine.test.ts`, `api.test.ts`, `phase1-product.test.ts`, `phase2-m1.test.ts`), bao gồm vòng đời chơi thật từ thế giới mới lên Tầng 4, nâng cấp DB Phase 1 → Phase 2, bảo toàn `buildings.condition` qua Heartbeat/Hibernation, Outbox offline/replay/stale, và restart DB trên đĩa.
+- **Bước kế tiếp:** Deploy stack lên VPS bằng Dockge (`https://t09.hongngochuyenhoc.com/`), sau đó tiếp tục triển khai **Milestone M2** (Weather Engine & RSS Side-Channel) theo lộ trình M2 → M6.
 
 ---
 
@@ -26,20 +29,26 @@ Game sinh tồn hậu tận thế **RTS bất đồng bộ chơi đơn (Solo)**,
 
 ```text
 Realchill/
-├── content/world/           # 10 file YAML cấu hình thế giới tĩnh (Phase 1)
+├── content/world/           # 15 file YAML cấu hình thế giới tĩnh (10 Phase 1 + 5 Phase 2)
 │   ├── backgrounds.yaml     # Nghề nghiệp Scavenger & danh sách tên ứng viên
+│   ├── blind_vault_fallback.yaml # Kho Blind Vault dự phòng & guardrails (Phase 2)
 │   ├── bootstrap.yaml       # Tài nguyên, công trình, khu vực & đồ khởi đầu
 │   ├── buildings.yaml       # 5 công trình (Lv1–Lv4) & chi phí nâng cấp
+│   ├── combat_p2.yaml       # Cấu hình Combat 2 lớp, Fortify & Repair (Phase 2)
 │   ├── encounters_p1.yaml   # Kỳ ngộ sinh tồn Phase 1 (tối ưu hiển thị ESP32)
+│   ├── external_npcs_p2.yaml# 4 External NPC & gói trao đổi (Phase 2)
 │   ├── gear_and_affixes.yaml# Độ hiếm, template trang bị & 7 affix
 │   ├── items.yaml           # Vật phẩm tiêu hao, nguyên liệu & giấy phép tầng
 │   ├── recipes.yaml         # Công thức chế tạo & phí sửa tại bàn
 │   ├── resources.yaml       # Sàn ngủ đông, tiêu hao/ngày & nhịp hồi phục
 │   ├── story_tapes.yaml     # 4 hồ sơ băng ghi âm thực địa cố định
+│   ├── threats_p2.yaml      # 3 hệ đe dọa & Foreshadowing templates (Phase 2)
+│   ├── weather_p2.yaml      # 12 mã thời tiết & từ khóa RSS (Phase 2)
 │   └── zones.yaml           # 8 khu vực thực địa (Tầng 1–4) & bảng loot
 ├── docs/                    # Đặc tả kiến trúc chính thức & lưu trữ
 │   ├── 01-world-design.md
 │   ├── 02-server-spec.md
+│   ├── 03-phase2-tech-design.md
 │   ├── README.md
 │   └── archive/             # Bản nháp thiết kế gốc (đối chiếu lịch sử)
 ├── server/                  # Backend API, Game Engine, Clock & SQLite migrations
@@ -83,14 +92,18 @@ Realchill/
    *(Hoặc chạy chế độ phát triển với `npm run dev`)*
 4. Truy cập Web Companion tại `http://127.0.0.1:3000`.
 
-### Chạy bằng Docker / Dockge (VPS)
+### Chạy bằng Docker / Dockge (VPS — `https://t09.hongngochuyenhoc.com/`)
 
 ```bash
+git clone https://github.com/dangtrandang/realchill.git /opt/stacks/realchill
+cd /opt/stacks/realchill
 docker compose up -d --build
 ```
 
-- [compose.yaml](compose.yaml) mount `./data:/app/data` (lưu `game.db`) và `./content:/app/content:ro` (cấu hình YAML).
-- Khi deploy sau Reverse Proxy HTTPS (Cloudflare / Nginx / Caddy), giữ `COOKIE_SECURE=true` và đổi `OWNER_PASSWORD` trong biến môi trường của Dockge.
+- [compose.yaml](compose.yaml) cấu hình sẵn `init: true`, `stop_grace_period: 15s` (đóng SQLite WAL an toàn), healthcheck `/api/v1/health`, mount `./data:/app/data` (lưu `game.db`) và `./content:/app/content:ro` (cấu hình YAML).
+- Trỏ Reverse Proxy (Nginx / Caddy / Cloudflare Tunnel) cho `https://t09.hongngochuyenhoc.com/` về `http://127.0.0.1:3000` (giữ header `X-Forwarded-Proto: https`).
+- Trong mục **Environment (`.env`)** trên Dockge, bắt buộc đặt `OWNER_PASSWORD=<mật khẩu mạnh>` và giữ `COOKIE_SECURE=true` (nếu test HTTP thuần không HTTPS thì đặt `COOKIE_SECURE=false`).
+- Kiểm tra container sống tại `https://t09.hongngochuyenhoc.com/api/v1/health`.
 
 ### Lệnh kiểm tra
 
@@ -114,10 +127,11 @@ npm run build
 - Mục lục đặc tả: [docs/README.md](docs/README.md)
 - Thiết kế thế giới & luật chơi: [docs/01-world-design.md](docs/01-world-design.md)
 - Đặc tả kỹ thuật Backend: [docs/02-server-spec.md](docs/02-server-spec.md)
+- Thiết kế kỹ thuật Phase 2 (`v1.1` — Đã chốt): [docs/03-phase2-tech-design.md](docs/03-phase2-tech-design.md)
 - Phần cứng & firmware cầm tay: [READMEesp32.md](READMEesp32.md)
 
 **Lộ trình phát triển:**
-1. **Giai đoạn 1 (Hiện tại):** Sinh tồn căn cứ, Scavenger, thám hiểm 8 khu vực, loot, trang bị Random Stat, vòng lặp RTS hoàn chỉnh, Web Companion & ESP32 Simulator.
-2. **Giai đoạn 2:** Combat Engine, 3 hệ đe dọa (Thú biến dị, Thực vật biến dị, Phiến quân), `Foreshadowing Chain`, `CRISIS_PENDING`, bản tin RSS/LLM & Blind Vault.
+1. **Giai đoạn 1 (Hoàn thiện):** Sinh tồn căn cứ, Scavenger, thám hiểm 8 khu vực, loot, trang bị Random Stat, vòng lặp RTS hoàn chỉnh, Web Companion & ESP32 Simulator.
+2. **Giai đoạn 2 (Đang triển khai — M1 hoàn tất, chuẩn bị M2):** Combat Engine 2 lớp, 3 hệ đe dọa (`mutant_beast`, `mutant_flora`, `roaming_raiders`), `Foreshadowing Chain`, `CRISIS_PENDING`, bản tin thời tiết RSS/YAML, 4 External NPC & Blind Vault.
 3. **Giai đoạn 3:** Cư dân Trạm 09 (4–8 NPC), quan hệ, phân công công việc & xung đột nội bộ.
 4. **Giai đoạn 4:** Tội phạm, án mạng, điều tra chứng cứ, tư pháp & hậu quả quyền lực.

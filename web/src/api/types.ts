@@ -139,6 +139,7 @@ export interface CoreWorldState {
     name: string;
     level: number;
     status: string;
+    condition?: 'INTACT' | 'DAMAGED' | 'CONTAMINATED';
     updated_at_utc_ms: number;
   }>;
   scavenger: Scavenger | null;

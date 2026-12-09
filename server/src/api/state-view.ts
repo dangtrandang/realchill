@@ -264,11 +264,14 @@ export function buildCoreWorldState(
   };
 
   const buildings = db
-    .prepare('SELECT building_id, level, status, updated_at_utc_ms FROM buildings WHERE world_id = ?')
+    .prepare(
+      'SELECT building_id, level, status, condition, updated_at_utc_ms FROM buildings WHERE world_id = ?'
+    )
     .all(worldId) as Array<{
     building_id: string;
     level: number;
     status: string;
+    condition: 'INTACT' | 'DAMAGED' | 'CONTAMINATED';
     updated_at_utc_ms: number;
   }>;
 

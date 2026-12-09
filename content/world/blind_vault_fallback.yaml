@@ -1,0 +1,109 @@
+# Kho dự phòng Blind Vault (100% tuân thủ Zod Guardrails cho Phase 2)
+entries:
+  - id: bv_t1_sealed_pantry
+    kind: vault_encounter
+    min_tier: 1
+    max_tier: 2
+    title: "Hầm kho khóa cơ cổ"
+    pages:
+      - "Phía sau bức tường gạch giả là cánh cửa thép in ký hiệu cứu trợ cũ."
+      - "Cần đẩy thanh chốt rỉ sét hoặc rọi đèn kiểm tra bản lề trước."
+    choices:
+      - id: force_latch
+        label: "Bẩy chốt thép mở cửa"
+        outcome:
+          hp_delta: -10
+          radiation_delta: 0
+          morale_delta: 4
+          items: { canned_food: 2, clean_water: 2 }
+          gear_bonus_rarity: uncommon
+          summary: "Mở được kho cứu trợ, trầy nhẹ vai."
+      - id: inspect_hinge
+        label: "Tháo bản lề từ từ"
+        outcome:
+          hp_delta: 0
+          radiation_delta: 0
+          morale_delta: 2
+          items: { scrap_metal: 3, cloth: 2 }
+          summary: "Tháo gọn cửa ngoài và thu gom phế liệu."
+
+  - id: bv_t2_relay_stash
+    kind: vault_radio_signal
+    min_tier: 2
+    max_tier: 3
+    title: "Tín hiệu hộp tiếp sóng"
+    pages:
+      - "Bộ đàm bắt được nhịp bíp lặp 4 giây/lần từ hốc kỹ thuật tầng hầm."
+      - "Bên trong hộp chì niêm phong có cuộn pin dự phòng và sơ đồ tuyến."
+    choices:
+      - id: open_lead_box
+        label: "Mở hộp chì lấy vật tư"
+        outcome:
+          hp_delta: -12
+          radiation_delta: 8
+          morale_delta: 5
+          items: { battery_cell: 2, map_fragment: 1 }
+          gear_bonus_rarity: rare
+          summary: "Thu được pin dự phòng và mảnh bản đồ quý."
+      - id: log_freq_only
+        label: "Ghi tần số rồi rút gọn"
+        outcome:
+          hp_delta: 0
+          radiation_delta: 0
+          morale_delta: 1
+          items: { electronic_parts: 2 }
+          summary: "Thu ít linh kiện rời và giữ an toàn."
+
+  - id: bv_t3_pump_archive
+    kind: vault_lore_fragment
+    min_tier: 3
+    max_tier: 4
+    title: "Két hồ sơ Trạm Bơm"
+    pages:
+      - "Một két chống nước mắc cạnh đường ống ngầm ghi mã trùng Trạm 09."
+      - "Khóa số đã cháy mạch nhưng có thể cắt dây hoặc cạy nắp trên."
+    choices:
+      - id: cut_seal
+        label: "Cắt niêm phong lấy băng"
+        outcome:
+          hp_delta: -18
+          radiation_delta: 10
+          morale_delta: 6
+          items: { story_tape: 1, alloy_plate: 2 }
+          gear_bonus_rarity: rare
+          summary: "Giữ được băng hồ sơ cổ và tấm hợp kim."
+      - id: salvage_outer
+        label: "Gom phụ kiện ngoài thôi"
+        outcome:
+          hp_delta: -4
+          radiation_delta: 4
+          morale_delta: 0
+          items: { repair_kit: 1 }
+          summary: "Thu bộ sửa chữa quanh két rồi rút về."
+
+  - id: bv_t4_blackout_capsule
+    kind: vault_encounter
+    min_tier: 4
+    max_tier: 4
+    title: "Khoang lưu trữ Ngày Tắt Lưới"
+    pages:
+      - "Khoang hợp kim chịu bức xạ vẫn còn đèn báo trạng thái màu hổ phách."
+      - "Áp suất khí nén bên trong chưa xả hết; mở cưỡng bức khá nguy hiểm."
+    choices:
+      - id: vent_and_loot
+        label: "Xả áp nhanh rút lõi"
+        outcome:
+          hp_delta: -35
+          radiation_delta: 14
+          morale_delta: 8
+          items: { energy_core: 1, rad_away: 1 }
+          gear_bonus_rarity: epic
+          summary: "Lấy được lõi năng lượng nguyên vẹn từ khoang."
+      - id: take_diag_module
+        label: "Rút module phụ bên ngoài"
+        outcome:
+          hp_delta: -10
+          radiation_delta: 5
+          morale_delta: 2
+          items: { electronic_parts: 4, battery_cell: 2 }
+          summary: "Thu linh kiện và pin ở khoang phụ rồi rút."
