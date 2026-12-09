@@ -1,0 +1,161 @@
+# Initial Balance — YAML
+zones:
+  old_tenement:
+    name: "Khu Tập Thể Cũ"
+    tier: 1
+    base_duration_sec: 900       # 15 phút
+    stamina_cost: 15
+    radiation_gain: 2
+    encounter_chance: 0.40
+    max_gear_rarity: uncommon
+    gear_drop_chance: 0.20
+    needs_climbing: false
+    unlock:
+      radio_station_level: 1
+      map_fragments_cost: 0
+      permanent_unlock_required: null
+    loot_table:
+      - { item_id: scrap_metal, min: 2, max: 5, weight: 40 }
+      - { item_id: cloth,       min: 2, max: 4, weight: 30 }
+      - { item_id: clean_water, min: 1, max: 2, weight: 20 }
+      - { item_id: map_fragment, min: 1, max: 1, weight: 10 }
+
+  abandoned_market:
+    name: "Chợ Đầu Mối Hoang"
+    tier: 1
+    base_duration_sec: 1200      # 20 phút
+    stamina_cost: 18
+    radiation_gain: 3
+    encounter_chance: 0.45
+    max_gear_rarity: uncommon
+    gear_drop_chance: 0.22
+    needs_climbing: false
+    unlock:
+      radio_station_level: 1
+      map_fragments_cost: 0
+      permanent_unlock_required: null
+    loot_table:
+      - { item_id: canned_food, min: 1, max: 3, weight: 40 }
+      - { item_id: cloth,       min: 1, max: 3, weight: 25 }
+      - { item_id: clean_water, min: 1, max: 2, weight: 20 }
+      - { item_id: map_fragment, min: 1, max: 1, weight: 15 }
+
+  field_hospital:
+    name: "Bệnh Viện Dã Chiến"
+    tier: 2
+    base_duration_sec: 1800      # 30 phút
+    stamina_cost: 24
+    radiation_gain: 8
+    encounter_chance: 0.55
+    max_gear_rarity: rare
+    gear_drop_chance: 0.28
+    needs_climbing: false
+    unlock:
+      radio_station_level: 2
+      map_fragments_cost: 0
+      permanent_unlock_required: null
+    loot_table:
+      - { item_id: herbal_medkit, min: 1, max: 2, weight: 35 }
+      - { item_id: rad_away,      min: 1, max: 2, weight: 25 }
+      - { item_id: cloth,         min: 2, max: 4, weight: 25 }
+      - { item_id: stim_coffee,   min: 1, max: 1, weight: 15 }
+
+  power_substation:
+    name: "Trạm Biến Áp"
+    tier: 2
+    base_duration_sec: 2100      # 35 phút
+    stamina_cost: 26
+    radiation_gain: 10
+    encounter_chance: 0.55
+    max_gear_rarity: rare
+    gear_drop_chance: 0.30
+    needs_climbing: true
+    unlock:
+      radio_station_level: 2
+      map_fragments_cost: 1
+      permanent_unlock_required: null
+    loot_table:
+      - { item_id: electronic_parts, min: 2, max: 4, weight: 40 }
+      - { item_id: battery_cell,     min: 1, max: 2, weight: 25 }
+      - { item_id: scrap_metal,      min: 3, max: 6, weight: 25 }
+      - { item_id: map_fragment,     min: 1, max: 1, weight: 10 }
+
+  flooded_metro:
+    name: "Hầm Metro Ngập Nước"
+    tier: 3
+    base_duration_sec: 2700      # 45 phút
+    stamina_cost: 32
+    radiation_gain: 15
+    encounter_chance: 0.70
+    max_gear_rarity: rare
+    gear_drop_chance: 0.35
+    needs_climbing: false
+    unlock:
+      radio_station_level: 3
+      map_fragments_cost: 0
+      permanent_unlock_required: filter_mask
+    loot_table:
+      - { item_id: electronic_parts, min: 2, max: 5, weight: 35 }
+      - { item_id: map_fragment,     min: 1, max: 2, weight: 25 }
+      - { item_id: alloy_plate,      min: 1, max: 2, weight: 25 }
+      - { item_id: battery_cell,     min: 1, max: 3, weight: 15 }
+
+  container_port:
+    name: "Cảng Container"
+    tier: 3
+    base_duration_sec: 3300      # 55 phút
+    stamina_cost: 36
+    radiation_gain: 16
+    encounter_chance: 0.70
+    max_gear_rarity: epic
+    gear_drop_chance: 0.42
+    needs_climbing: true
+    unlock:
+      radio_station_level: 3
+      map_fragments_cost: 2
+      permanent_unlock_required: filter_mask
+    loot_table:
+      - { item_id: alloy_plate,      min: 2, max: 4, weight: 35 }
+      - { item_id: canned_food,      min: 2, max: 3, weight: 25 }
+      - { item_id: repair_kit,       min: 1, max: 2, weight: 20 }
+      - { item_id: battery_cell,     min: 1, max: 3, weight: 20 }
+
+  research_lab:
+    name: "Khu Nghiên Cứu Bỏ Hoang"
+    tier: 4
+    base_duration_sec: 4500      # 75 phút
+    stamina_cost: 42
+    radiation_gain: 22
+    encounter_chance: 0.85
+    max_gear_rarity: epic
+    gear_drop_chance: 0.48
+    needs_climbing: false
+    unlock:
+      radio_station_level: 4
+      map_fragments_cost: 0
+      permanent_unlock_required: rad_suit
+    loot_table:
+      - { item_id: energy_core,      min: 1, max: 1, weight: 25 }
+      - { item_id: electronic_parts, min: 3, max: 6, weight: 35 }
+      - { item_id: rad_away,         min: 1, max: 2, weight: 20 }
+      - { item_id: story_tape,       min: 1, max: 1, weight: 20 }
+
+  broadcast_tower:
+    name: "Tháp Phát Sóng Tầng Cao"
+    tier: 4
+    base_duration_sec: 5400      # 90 phút
+    stamina_cost: 45
+    radiation_gain: 24
+    encounter_chance: 0.90
+    max_gear_rarity: epic
+    gear_drop_chance: 0.55
+    needs_climbing: true
+    unlock:
+      radio_station_level: 4
+      map_fragments_cost: 3
+      permanent_unlock_required: rad_suit
+    loot_table:
+      - { item_id: energy_core,  min: 1, max: 2, weight: 35 }
+      - { item_id: alloy_plate,  min: 2, max: 5, weight: 30 }
+      - { item_id: story_tape,   min: 1, max: 1, weight: 20 }
+      - { item_id: repair_kit,   min: 1, max: 2, weight: 15 }

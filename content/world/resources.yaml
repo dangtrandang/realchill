@@ -1,0 +1,15 @@
+# Initial Balance — YAML
+floor: 10
+floor_tier3_min_water: 20
+floor_tier3_min_power: 20
+daily_drain:
+  water: 10
+  food: 10
+  power: 8
+idle_recovery:
+  stamina_per_hour: 10
+  hibernating_stamina_cap: 60
+  normal_stamina_cap: 100
+  radiation_decay_per_hour_lv3_purifier: 5
+heartbeat_hour_local: 6
+heartbeat_minute_local: 0

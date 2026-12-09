@@ -1,0 +1,44 @@
+# Initial Balance — YAML
+backgrounds:
+  electrician:
+    name: "Thợ điện lưới"
+    tone_hint: "Kỹ thuật, ngắn gọn, hay nhắc thông số"
+    modifiers:
+      loot_electric_bonus_pct: 25
+      substation_risk_reduction_pct: 10
+      rad_gain_pct: 10
+  field_medic:
+    name: "Y tá dã chiến"
+    tone_hint: "Bình tĩnh, để ý dấu hiệu sức khỏe"
+    modifiers:
+      med_effect_bonus_pct: 30
+      safe_trip_hp_regen: 5
+      extra_loot_slots_delta: -1
+  courier:
+    name: "Tài xế giao hàng"
+    tone_hint: "Nhanh nhảu, thực dụng, đùa nhẹ"
+    modifiers:
+      speed_boost_pct: -15
+      combat_power_pct: -10
+  mechanic:
+    name: "Thợ cơ khí"
+    tone_hint: "Cộc lốc, thẳng thắn, quý đồ nghề"
+    modifiers:
+      durability_save_pct: 25
+      rest_water_cost_pct: 15
+  night_guard:
+    name: "Cựu bảo vệ đêm"
+    tone_hint: "Cảnh giác cao, báo rõ vị trí ẩn nấp"
+    modifiers:
+      evasion_pct: 15
+      climb_speed_penalty_pct: 10
+
+candidate_names:
+  - "Minh"
+  - "Linh"
+  - "Tuấn"
+  - "Hải"
+  - "Khánh"
+  - "Vy"
+  - "Sơn"
+  - "Thảo"

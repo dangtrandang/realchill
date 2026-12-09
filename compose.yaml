@@ -1,0 +1,20 @@
+services:
+  realchill:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: realchill
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      DB_PATH: /app/data/game.db
+      CONTENT_DIR: /app/content/world
+      DISPLAY_TZ: ${DISPLAY_TZ:-Asia/Ho_Chi_Minh}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-change-me-strong-password}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      BOOTSTRAP_DEVICE_TOKEN: ${BOOTSTRAP_DEVICE_TOKEN:-}
+    volumes:
+      - ./data:/app/data
+      - ./content:/app/content:ro

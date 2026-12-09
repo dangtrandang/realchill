@@ -1,0 +1,120 @@
+# Initial Balance — YAML
+buildings:
+  radio_station:
+    name: "Trạm Radio"
+    max_level: 4
+    levels:
+      1:
+        max_tier_unlocked: 1
+        hidden_signal_bonus_pct: 0
+      2:
+        max_tier_unlocked: 2
+        hidden_signal_bonus_pct: 5
+        upgrade_cost:
+          power: 10
+          items: { scrap_metal: 10, electronic_parts: 3 }
+      3:
+        max_tier_unlocked: 3
+        hidden_signal_bonus_pct: 10
+        upgrade_cost:
+          power: 15
+          items: { scrap_metal: 16, electronic_parts: 6, battery_cell: 2 }
+      4:
+        max_tier_unlocked: 4
+        hidden_signal_bonus_pct: 15
+        upgrade_cost:
+          power: 20
+          items: { alloy_plate: 5, electronic_parts: 10, battery_cell: 4, energy_core: 1 }
+
+  water_purifier:
+    name: "Máy Lọc Nước"
+    max_level: 4
+    levels:
+      1: { water_per_day: 4, rad_decay_per_hour: 0 }
+      2:
+        water_per_day: 8
+        rad_decay_per_hour: 0
+        upgrade_cost:
+          power: 10
+          items: { scrap_metal: 8, cloth: 4 }
+      3:
+        water_per_day: 13
+        rad_decay_per_hour: 5
+        upgrade_cost:
+          power: 15
+          items: { scrap_metal: 14, electronic_parts: 5, battery_cell: 2 }
+      4:
+        water_per_day: 18
+        rad_decay_per_hour: 5
+        upgrade_cost:
+          power: 20
+          items: { alloy_plate: 4, electronic_parts: 8, battery_cell: 3 }
+
+  hydroponic_garden:
+    name: "Vườn Thủy Canh"
+    max_level: 4
+    levels:
+      1: { food_per_day: 4 }
+      2:
+        food_per_day: 8
+        upgrade_cost:
+          power: 10
+          items: { scrap_metal: 8, cloth: 4, electronic_parts: 2 }
+      3:
+        food_per_day: 12
+        upgrade_cost:
+          power: 15
+          items: { scrap_metal: 14, electronic_parts: 6, battery_cell: 2 }
+      4:
+        food_per_day: 17
+        upgrade_cost:
+          power: 20
+          items: { alloy_plate: 4, electronic_parts: 8, battery_cell: 4 }
+
+  workbench:
+    name: "Bàn Chế Tạo"
+    max_level: 4
+    levels:
+      1: { max_recipe_tier: 1, repair_discount_pct: 0 }
+      2:
+        max_recipe_tier: 2
+        repair_discount_pct: 15
+        upgrade_cost:
+          power: 10
+          items: { scrap_metal: 12, electronic_parts: 2 }
+      3:
+        max_recipe_tier: 3
+        repair_discount_pct: 35
+        upgrade_cost:
+          power: 15
+          items: { scrap_metal: 18, electronic_parts: 6, battery_cell: 2 }
+      4:
+        max_recipe_tier: 4
+        repair_discount_pct: 50
+        upgrade_cost:
+          power: 20
+          items: { alloy_plate: 6, electronic_parts: 9, battery_cell: 4, energy_core: 1 }
+
+  solar_grid:
+    name: "Lưới Pin & Phòng Thủ"
+    max_level: 4
+    levels:
+      1: { power_per_day: 6, defense_max: 40 }
+      2:
+        power_per_day: 11
+        defense_max: 55
+        upgrade_cost:
+          power: 10
+          items: { scrap_metal: 10, electronic_parts: 4, battery_cell: 1 }
+      3:
+        power_per_day: 16
+        defense_max: 70
+        upgrade_cost:
+          power: 15
+          items: { scrap_metal: 16, electronic_parts: 7, battery_cell: 3 }
+      4:
+        power_per_day: 22
+        defense_max: 85
+        upgrade_cost:
+          power: 20
+          items: { alloy_plate: 5, electronic_parts: 10, battery_cell: 4, energy_core: 1 }

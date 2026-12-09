@@ -1,0 +1,153 @@
+# Kỳ ngộ sinh tồn Phase 1 (mỗi page <= 140 chars, <= 4 pages, choice.label <= 28 chars)
+encounters:
+  - id: enc_t1_locked_locker
+    min_tier: 1
+    max_tier: 2
+    title: "Tủ sắt kẹt khóa"
+    pages:
+      - "Phát hiện một tủ đồ sắt còn nguyên vẹn sau quầy cũ."
+      - "Có vết rỉ sét quanh ổ khóa, cạy mạnh có thể sập kệ trên đầu."
+    choices:
+      - id: pry
+        label: "Cạy khóa lấy đồ"
+        outcome:
+          hp_delta: -8
+          radiation_delta: 0
+          morale_delta: 4
+          items: { canned_food: 1, scrap_metal: 2 }
+          summary: "Cạy được tủ đồ sắt, xước nhẹ tay."
+      - id: skip
+        label: "Bỏ qua cho an toàn"
+        outcome:
+          hp_delta: 0
+          radiation_delta: 0
+          morale_delta: 0
+          items: { cloth: 1 }
+          summary: "Bỏ qua tủ khóa để giữ sức."
+
+  - id: enc_t1_rain_leak
+    min_tier: 1
+    max_tier: 2
+    title: "Bồn nước rò rỉ"
+    pages:
+      - "Trên sân thượng có bồn inox đọng nước mưa khá trong."
+      - "Cầu thang dẫn lên hơi mục, nhưng bình chứa gần như đầy."
+    choices:
+      - id: collect
+        label: "Trèo lên hứng nước"
+        outcome:
+          hp_delta: -5
+          radiation_delta: 2
+          morale_delta: 5
+          items: { clean_water: 2 }
+          summary: "Hứng được 2 phần nước sạch trên sân thượng."
+      - id: stay_low
+        label: "Kiểm tra tầng trệt thôi"
+        outcome:
+          hp_delta: 0
+          radiation_delta: 0
+          morale_delta: 0
+          items: { scrap_metal: 2 }
+          summary: "Thu thêm ít phế liệu ở tầng trệt."
+
+  - id: enc_t2_med_cabinet
+    min_tier: 2
+    max_tier: 3
+    title: "Kho thuốc niêm phong"
+    pages:
+      - "Phòng trực y tế còn tủ kính khóa dây kẽm và mùi hóa chất nhẹ."
+      - "Nếu nín thở phá kính nhanh vẫn kịp gom một ít thuốc."
+    choices:
+      - id: break_in
+        label: "Phá kính lấy thuốc"
+        outcome:
+          hp_delta: -6
+          radiation_delta: 6
+          morale_delta: 6
+          items: { herbal_medkit: 1, rad_away: 1 }
+          summary: "Lấy được thuốc dã chiến và giải xạ."
+      - id: search_desk
+        label: "Chỉ lục bàn ngoài"
+        outcome:
+          hp_delta: 0
+          radiation_delta: 0
+          morale_delta: 2
+          items: { cloth: 2 }
+          summary: "Gom được vài cuộn vải sạch ngoài hành lang."
+
+  - id: enc_t2_substation_panel
+    min_tier: 2
+    max_tier: 4
+    title: "Tủ điện còn áp"
+    pages:
+      - "Bảng tụ điện phụ vẫn phát tiếng rè nhẹ. Còn 2 cell pin khá mới."
+      - "Tháo nóng có nguy cơ giật nhẹ nếu không ngắt cầu dao trước."
+    choices:
+      - id: pull_cells
+        label: "Tháo nhanh lấy cell pin"
+        outcome:
+          hp_delta: -12
+          radiation_delta: 0
+          morale_delta: 6
+          items: { battery_cell: 2, electronic_parts: 2 }
+          summary: "Thu được 2 cell pin và linh kiện điện tử."
+      - id: cut_wires
+        label: "Cắt dây đồng an toàn"
+        outcome:
+          hp_delta: 0
+          radiation_delta: 0
+          morale_delta: 1
+          items: { electronic_parts: 2 }
+          summary: "Tháo dây dẫn an toàn không bị giật."
+
+  - id: enc_t3_metro_vault
+    min_tier: 3
+    max_tier: 4
+    title: "Toa tàu bị kẹt"
+    pages:
+      - "Một toa tàu nằm nghiêng nửa chìm nửa nổi dưới đường hầm."
+      - "Ánh đèn pin soi thấy vali kỹ thuật mắc kẹt gần cửa thoát hiểm."
+    choices:
+      - id: wade_in
+        label: "Lội nước lấy vali"
+        outcome:
+          hp_delta: -16
+          radiation_delta: 10
+          morale_delta: 8
+          items: { alloy_plate: 2, repair_kit: 1 }
+          gear_bonus_rarity: rare
+          summary: "Kéo được vali kỹ thuật ra khỏi toa ngập."
+      - id: stay_platform
+        label: "Tìm quanh sân ga"
+        outcome:
+          hp_delta: -4
+          radiation_delta: 4
+          morale_delta: 0
+          items: { electronic_parts: 2 }
+          summary: "Giữ khoảng cách an toàn, thu linh kiện."
+
+  - id: enc_t4_lab_console
+    min_tier: 4
+    max_tier: 4
+    title: "Hộp đen máy chủ"
+    pages:
+      - "Phòng thí nghiệm lạnh toát. Một ổ lưu trữ cũ vẫn còn đèn báo đỏ."
+      - "Mức bức xạ quanh kệ máy hơi cao nhưng có thể chứa lõi năng lượng."
+    choices:
+      - id: extract_core
+        label: "Rút lõi năng lượng"
+        outcome:
+          hp_delta: -22
+          radiation_delta: 14
+          morale_delta: 10
+          items: { energy_core: 1, story_tape: 1 }
+          gear_bonus_rarity: epic
+          summary: "Lấy được lõi năng lượng và băng ghi âm."
+      - id: grab_notes
+        label: "Chỉ lấy hồ sơ rồi rút"
+        outcome:
+          hp_delta: -5
+          radiation_delta: 5
+          morale_delta: 3
+          items: { electronic_parts: 3 }
+          summary: "Thu hồ sơ và linh kiện rồi rút sớm."

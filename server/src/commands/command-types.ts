@@ -1,0 +1,85 @@
+import { z } from 'zod';
+import { BuildingIdSchema, GearSlotSchema } from '../config/schemas.js';
+
+export const CommandInputSchema = z.discriminatedUnion('command_type', [
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('DISPATCH_EXPEDITION'),
+    payload: z.object({ zone_id: z.string().min(1) }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('CLAIM_EXPEDITION'),
+    payload: z.object({ expedition_id: z.string().min(1) }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('RECRUIT_SCAVENGER'),
+    payload: z.object({ candidate_id: z.string().min(1) }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('REPLY_EVENT'),
+    payload: z.object({
+      expedition_id: z.string().min(1),
+      event_id: z.string().min(1),
+      choice_id: z.string().min(1),
+    }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('USE_ITEM'),
+    payload: z.object({ item_id: z.string().min(1) }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('EQUIP_GEAR'),
+    payload: z.object({ gear_id: z.string().min(1) }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('UNEQUIP_GEAR'),
+    payload: z.object({ slot: GearSlotSchema }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('REPAIR_GEAR'),
+    payload: z.object({
+      gear_id: z.string().min(1),
+      method: z.enum(['repair_kit', 'workbench']).default('repair_kit'),
+    }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('CRAFT_ITEM'),
+    payload: z.object({ recipe_id: z.string().min(1) }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('UPGRADE_BUILDING'),
+    payload: z.object({ building_id: BuildingIdSchema }),
+  }),
+  z.object({
+    idempotency_key: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.literal('UNLOCK_ZONE'),
+    payload: z.object({ zone_id: z.string().min(1) }),
+  }),
+]);
+
+export type CommandInput = z.infer<typeof CommandInputSchema>;
+
+export const BatchCommandsSchema = z.object({
+  device_id: z.string().min(1).max(100).optional(),
+  commands: z.array(CommandInputSchema).min(1).max(25),
+});

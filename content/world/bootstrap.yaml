@@ -1,0 +1,30 @@
+# Initial Balance — YAML
+world_seed: "tram-09-realchill-seed-v1"
+resources:
+  water: 60
+  food: 60
+  power: 65
+  defense: 20
+  water_max: 100
+  food_max: 100
+  power_max: 100
+  defense_max: 40
+buildings:
+  radio_station: 1
+  water_purifier: 1
+  hydroponic_garden: 1
+  workbench: 1
+  solar_grid: 1
+unlocked_zones:
+  - old_tenement
+  - abandoned_market
+inventory:
+  clean_water: 2
+  canned_food: 2
+  herbal_medkit: 1
+  scrap_metal: 6
+  cloth: 4
+starter_gear:
+  template_id: iron_pipe
+  slot: weapon
+  rarity: common

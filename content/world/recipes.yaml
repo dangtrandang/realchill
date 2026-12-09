@@ -1,0 +1,49 @@
+# Initial Balance — YAML
+recipes:
+  craft_clean_water:
+    name: "Chưng cất Nước sạch"
+    workbench_level: 1
+    output_item_id: clean_water
+    output_qty: 1
+    ingredients: { scrap_metal: 1, cloth: 1 }
+    power_cost: 4
+  craft_herbal_medkit:
+    name: "Điều chế Thuốc dã chiến"
+    workbench_level: 1
+    output_item_id: herbal_medkit
+    output_qty: 1
+    ingredients: { cloth: 3, scrap_metal: 1 }
+  craft_repair_kit:
+    name: "Lắp Bộ sửa chữa"
+    workbench_level: 1
+    output_item_id: repair_kit
+    output_qty: 1
+    ingredients: { scrap_metal: 4, cloth: 2 }
+  craft_stim_coffee:
+    name: "Pha Cà phê đặc"
+    workbench_level: 2
+    output_item_id: stim_coffee
+    output_qty: 1
+    ingredients: { cloth: 1, electronic_parts: 1 }
+    power_cost: 3
+  craft_rad_away:
+    name: "Tổng hợp Thuốc giải xạ"
+    workbench_level: 2
+    output_item_id: rad_away
+    output_qty: 1
+    ingredients: { electronic_parts: 2, cloth: 2, battery_cell: 1 }
+  craft_filter_mask:
+    name: "Chế Mặt nạ lọc Tầng 3"
+    workbench_level: 2
+    output_item_id: filter_mask
+    output_qty: 1
+    ingredients: { scrap_metal: 6, cloth: 6, electronic_parts: 3 }
+  craft_rad_suit:
+    name: "Chế Đồ bảo hộ Tầng 4"
+    workbench_level: 3
+    output_item_id: rad_suit
+    output_qty: 1
+    ingredients: { alloy_plate: 4, cloth: 8, electronic_parts: 4, battery_cell: 2 }
+
+workbench_repair_cost:
+  ingredients: { scrap_metal: 2, cloth: 1 }

@@ -1,0 +1,78 @@
+# Initial Balance — YAML
+rarities:
+  common:   { label: "Thường",     affix_min: 1, affix_max: 1, max_durability: 20 }
+  uncommon: { label: "Khá",        affix_min: 2, affix_max: 2, max_durability: 28 }
+  rare:     { label: "Hiếm",       affix_min: 2, affix_max: 3, max_durability: 36 }
+  epic:     { label: "Huyền thoại", affix_min: 3, affix_max: 4, max_durability: 45 }
+
+# Quy ước: speed_boost âm biểu thị GIẢM thời gian chuyến đi
+affix_caps:
+  combat_power:    { min: 0,   max: 75 }
+  evasion:         { min: 0,   max: 55 }
+  rad_resist:      { min: 0,   max: 75 }
+  loot_bonus:      { min: 0,   max: 65 }
+  rare_find:       { min: 0,   max: 45 }
+  speed_boost:     { min: -45, max: 0  }
+  durability_save: { min: 0,   max: 60 }
+
+affixes:
+  combat_power:
+    short_label: "Công"
+    ranges:
+      common:   [5, 10]
+      uncommon: [9, 15]
+      rare:     [14, 21]
+      epic:     [20, 28]
+  evasion:
+    short_label: "Né"
+    ranges:
+      common:   [4, 8]
+      uncommon: [7, 12]
+      rare:     [11, 17]
+      epic:     [16, 22]
+  rad_resist:
+    short_label: "Kháng xạ"
+    ranges:
+      common:   [6, 12]
+      uncommon: [11, 19]
+      rare:     [18, 26]
+      epic:     [25, 35]
+  loot_bonus:
+    short_label: "Loot"
+    ranges:
+      common:   [5, 10]
+      uncommon: [9, 14]
+      rare:     [13, 19]
+      epic:     [18, 25]
+  rare_find:
+    short_label: "Hiếm"
+    ranges:
+      common:   [3, 6]
+      uncommon: [5, 10]
+      rare:     [9, 14]
+      epic:     [13, 18]
+  speed_boost:
+    short_label: "Tốc độ"
+    ranges:
+      common:   [-6, -4]
+      uncommon: [-10, -6]
+      rare:     [-15, -10]
+      epic:     [-20, -14]
+  durability_save:
+    short_label: "Bền"
+    ranges:
+      common:   [8, 12]
+      uncommon: [11, 18]
+      rare:     [17, 24]
+      epic:     [22, 30]
+
+gear_templates:
+  iron_pipe:       { name: "Ống tuýp sắt",       slot: weapon }
+  trench_knife:    { name: "Dao găm dã chiến",   slot: weapon }
+  scrap_shotgun:   { name: "Súng tự chế nòng ngắn", slot: weapon }
+  work_jacket:     { name: "Áo khoác công nhân", slot: armor }
+  riot_vest:       { name: "Giáp chống đạn cũ",  slot: armor }
+  hazmat_coat:     { name: "Áo choàng chống xạ", slot: armor }
+  old_compass:     { name: "La bàn quân sự",     slot: accessory }
+  geiger_watch:    { name: "Đồng hồ Geiger",     slot: accessory }
+  signal_booster:  { name: "Bộ kích sóng cầm tay", slot: accessory }
