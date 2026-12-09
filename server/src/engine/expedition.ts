@@ -354,11 +354,12 @@ function generateZoneBaseLoot(
   config: GameConfig,
   zoneId: string,
   rng: DeterministicRng,
-  gearRareFindPct: number
+  gearRareFindPct: number,
+  extraLootSlotsDelta = 0
 ): { items: Record<string, number>; gearRarities: Rarity[] } {
   const zone = config.zones[zoneId]!;
   const items: Record<string, number> = {};
-  const rolls = rng.nextInt(2, 3);
+  const rolls = Math.max(1, rng.nextInt(2, 3) + extraLootSlotsDelta);
   for (let i = 0; i < rolls; i++) {
     const entry = rng.pickWeighted(zone.loot_table);
     const qty = rng.nextInt(entry.min, entry.max);
@@ -508,6 +509,11 @@ export function advanceExpeditionBoundary(
       | { id: string; scavenger_name: string; generation_no: number }
       | undefined;
 
+    const bg = config.backgrounds[scav.background_id];
+    const substationRiskRed =
+      exp.zone_id === 'power_substation' ? (bg?.modifiers.substation_risk_reduction_pct ?? 0) : 0;
+    const effectiveEncounterChance = Math.max(0, Math.min(1, zone.encounter_chance - substationRiskRed / 100));
+
     let pendingEvent: PendingEventPayload | null = null;
     if (activeBeacon) {
       pendingEvent = {
@@ -526,7 +532,7 @@ export function advanceExpeditionBoundary(
         ],
         beacon_id: activeBeacon.id,
       };
-    } else if (rng.nextFloat() < zone.encounter_chance) {
+    } else if (rng.nextFloat() < effectiveEncounterChance) {
       const matching = config.encounters.filter(
         (e) => zone.tier >= e.min_tier && zone.tier <= e.max_tier
       );
@@ -596,7 +602,8 @@ export function advanceExpeditionBoundary(
     }
 
     const rng = new DeterministicRng(`${exp.seed}:loot`);
-    const baseLoot = generateZoneBaseLoot(config, exp.zone_id, rng, bonuses.rare_find);
+    const extraSlots = config.backgrounds[scav.background_id]?.modifiers.extra_loot_slots_delta ?? 0;
+    const baseLoot = generateZoneBaseLoot(config, exp.zone_id, rng, bonuses.rare_find, extraSlots);
     const staged: StagedLoot = {
       items: baseLoot.items,
       gear_rarities: baseLoot.gearRarities,
@@ -614,7 +621,8 @@ export function advanceExpeditionBoundary(
 
   if (exp.phase === 'WAITING_ORDER') {
     const rng = new DeterministicRng(`${exp.seed}:timeout_retreat`);
-    const baseLoot = generateZoneBaseLoot(config, exp.zone_id, rng, bonuses.rare_find);
+    const extraSlots = config.backgrounds[scav.background_id]?.modifiers.extra_loot_slots_delta ?? 0;
+    const baseLoot = generateZoneBaseLoot(config, exp.zone_id, rng, bonuses.rare_find, extraSlots);
     const staged: StagedLoot = {
       items: baseLoot.items,
       gear_rarities: [],
@@ -723,8 +731,15 @@ export function replyExpeditionEvent(
   }
 
   const bonuses = computeGearBonuses(db, config, scav);
+  const bg = config.backgrounds[scav.background_id];
   const rng = new DeterministicRng(`${exp.seed}:reply:${choiceId}`);
-  const baseLoot = generateZoneBaseLoot(config, exp.zone_id, rng, bonuses.rare_find);
+  const baseLoot = generateZoneBaseLoot(
+    config,
+    exp.zone_id,
+    rng,
+    bonuses.rare_find,
+    bg?.modifiers.extra_loot_slots_delta ?? 0
+  );
 
   let hpDelta = 0;
   let radDelta = 0;
@@ -750,8 +765,12 @@ export function replyExpeditionEvent(
     }
 
     hpDelta = chosen.outcome.hp_delta;
-    if (hpDelta < 0 && bonuses.evasion > 0) {
-      hpDelta = Math.min(0, Math.round(hpDelta * (1 - bonuses.evasion / 100)));
+    const effectiveEvasion = Math.min(
+      config.gear.affix_caps.evasion!.max,
+      bonuses.evasion + (bg?.modifiers.evasion_pct ?? 0)
+    );
+    if (hpDelta < 0 && effectiveEvasion > 0) {
+      hpDelta = Math.min(0, Math.round(hpDelta * (1 - effectiveEvasion / 100)));
     }
     radDelta = chosen.outcome.radiation_delta;
     if (radDelta > 0 && bonuses.rad_resist > 0) {

@@ -11,6 +11,7 @@ import {
   ItemsConfigSchema,
   RecipesConfigSchema,
   ResourcesConfigSchema,
+  StoryTapesConfigSchema,
   ZonesConfigSchema,
 } from './schemas.js';
 
@@ -26,6 +27,7 @@ export interface GameConfig {
   candidateNames: string[];
   zones: z.infer<typeof ZonesConfigSchema>['zones'];
   encounters: z.infer<typeof EncountersP1Schema>['encounters'];
+  storyTapes: z.infer<typeof StoryTapesConfigSchema>['story_tapes'];
 }
 
 function readAndValidate<T extends z.ZodTypeAny>(
@@ -56,6 +58,7 @@ export function loadGameConfig(contentDir: string): GameConfig {
   const backgroundsDoc = readAndValidate(contentDir, 'backgrounds.yaml', BackgroundsConfigSchema);
   const zonesDoc = readAndValidate(contentDir, 'zones.yaml', ZonesConfigSchema);
   const encountersDoc = readAndValidate(contentDir, 'encounters_p1.yaml', EncountersP1Schema);
+  const storyTapesDoc = readAndValidate(contentDir, 'story_tapes.yaml', StoryTapesConfigSchema);
 
   const itemIds = new Set(Object.keys(itemsDoc.items));
   const zoneIds = new Set(Object.keys(zonesDoc.zones));
@@ -129,5 +132,6 @@ export function loadGameConfig(contentDir: string): GameConfig {
     candidateNames: backgroundsDoc.candidate_names,
     zones: zonesDoc.zones,
     encounters: encountersDoc.encounters,
+    storyTapes: storyTapesDoc.story_tapes,
   };
 }

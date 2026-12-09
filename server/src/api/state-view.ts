@@ -10,11 +10,20 @@ import {
 } from '../engine/expedition.js';
 import { type GearRow, computeGearBonuses, formatGearShortStats } from '../engine/gear.js';
 
+export interface RadioBulletinPayload {
+  day_key: string;
+  generated_hm: string;
+  severity: 'NORMAL' | 'WARN' | 'ALERT';
+  headline: string;
+  lines: string[];
+}
+
 export interface EspStatePayload {
   rev: number;
   sync_hm: string;
   alert_priority: 'CRISIS' | 'EVENT' | 'CLAIM' | 'RECRUIT' | 'NONE';
   haptic: 'CONFIRM' | 'ALERT' | 'DANGER' | 'NONE';
+  bulletin: string;
   base: {
     water: number;
     food: number;
@@ -80,6 +89,147 @@ function computeExpeditionProgress(exp: ExpeditionRow, nowUtcMs: number): {
   const eta_sec = Math.max(1, Math.ceil(exp.total_duration_sec - activeElapsed));
   const pct = Math.min(99, Math.max(0, Math.round((activeElapsed / exp.total_duration_sec) * 100)));
   return { eta_sec, pct };
+}
+
+function buildRadioBulletin(params: {
+  config: GameConfig;
+  world: { last_heartbeat_day: string; is_hibernating: number };
+  resources: {
+    water: number;
+    food: number;
+    power: number;
+    water_max: number;
+    food_max: number;
+    power_max: number;
+  };
+  buildings: Array<{ building_id: string; level: number; status: string }>;
+  scavenger: ScavengerRow | null;
+  candidatesCount: number;
+  activeExp: (ExpeditionRow & { eta_sec: number; pct: number }) | null;
+  corpseBeaconZoneId: string | null;
+  crisesCount: number;
+  latestLedger: { summary_short: string; occurred_at_utc_ms: number } | undefined;
+  nowUtcMs: number;
+}): RadioBulletinPayload {
+  const {
+    config,
+    world,
+    resources,
+    buildings,
+    scavenger,
+    candidatesCount,
+    activeExp,
+    corpseBeaconZoneId,
+    crisesCount,
+    latestLedger,
+    nowUtcMs,
+  } = params;
+
+  const bMap: Record<string, { level: number; status: string }> = {};
+  for (const b of buildings) bMap[b.building_id] = b;
+
+  const solarOut =
+    config.buildings.solar_grid?.levels[String(bMap.solar_grid?.level ?? 1)]?.power_per_day ?? 6;
+  const purifierOut =
+    bMap.water_purifier?.status === 'ACTIVE'
+      ? (config.buildings.water_purifier?.levels[String(bMap.water_purifier?.level ?? 1)]
+          ?.water_per_day ?? 4)
+      : 0;
+  const gardenOut =
+    bMap.hydroponic_garden?.status === 'ACTIVE'
+      ? (config.buildings.hydroponic_garden?.levels[String(bMap.hydroponic_garden?.level ?? 1)]
+          ?.food_per_day ?? 4)
+      : 0;
+
+  const drain = config.resources.daily_drain;
+  const netWater = purifierOut - drain.water;
+  const netFood = gardenOut - drain.food;
+  const netPower = solarOut - drain.power;
+
+  const isHibernating = Boolean(world.is_hibernating);
+  const lowWater = resources.water <= config.resources.floor_tier3_min_water;
+  const lowPower = resources.power <= config.resources.floor_tier3_min_power;
+  const lowFood = resources.food <= config.resources.floor_tier3_min_water;
+
+  const expZoneName = activeExp
+    ? (config.zones[activeExp.zone_id]?.name ?? activeExp.zone_id)
+    : null;
+
+  let severity: RadioBulletinPayload['severity'] = 'NORMAL';
+  if (crisesCount > 0 || activeExp?.phase === 'WAITING_ORDER' || !scavenger) {
+    severity = 'ALERT';
+  } else if (
+    isHibernating ||
+    lowWater ||
+    lowPower ||
+    lowFood ||
+    Boolean(corpseBeaconZoneId) ||
+    activeExp?.phase === 'ARRIVED_WAIT_CLAIM'
+  ) {
+    severity = 'WARN';
+  }
+
+  let headline = `TRẠM 09 ỔN ĐỊNH · Ngày ${world.last_heartbeat_day}`;
+  if (crisesCount > 0) {
+    headline = `KHẨN: ${crisesCount} sự cố căn cứ đang chờ xử lý!`;
+  } else if (activeExp?.phase === 'WAITING_ORDER') {
+    headline = `ĐIỆN KHẨN: ${scavenger?.name ?? 'Scavenger'} chờ chỉ thị tại ${expZoneName}.`;
+  } else if (!scavenger && candidatesCount > 0) {
+    headline = `NHÂN SỰ: Trạm 09 trống vị trí — có ${candidatesCount} ứng viên chờ duyệt.`;
+  } else if (activeExp?.phase === 'ARRIVED_WAIT_CLAIM') {
+    headline = `NHẬN ĐỒ: ${scavenger?.name ?? 'Scavenger'} đã về tới cửa Trạm 09.`;
+  } else if (isHibernating) {
+    headline = `NGỦ ĐÔNG: Tài nguyên chạm sàn ${config.resources.floor}, Lưới Pin đang sạc bù.`;
+  } else if (activeExp && expZoneName) {
+    headline = `THỰC ĐỊA: ${scavenger?.name ?? 'Scavenger'} đang đi ${expZoneName} (${activeExp.pct}%).`;
+  }
+
+  const fmtNet = (v: number) => `${v >= 0 ? '+' : ''}${v}/ng`;
+  const lines: string[] = [
+    `Kho: Nước ${Math.round(resources.water)}/${resources.water_max} (${fmtNet(netWater)}), Lương ${Math.round(resources.food)}/${resources.food_max} (${fmtNet(netFood)}), Điện ${Math.round(resources.power)}/${resources.power_max} (${fmtNet(netPower)}).`,
+  ];
+
+  if (isHibernating) {
+    lines.push(
+      `Ngủ đông Realchill đang bật: Lưới Pin sạc +${solarOut}/ng để hồi phục; Tầng 3–4 tạm khóa tới khi Nước & Điện > ${config.resources.floor_tier3_min_water}.`
+    );
+  } else if (lowWater || lowPower || lowFood) {
+    const lowList = [
+      lowWater ? 'Nước' : null,
+      lowFood ? 'Lương thực' : null,
+      lowPower ? 'Điện' : null,
+    ].filter(Boolean);
+    lines.push(`Cảnh báo mức thấp: ${lowList.join(', ')} <= ${config.resources.floor_tier3_min_water}.`);
+  }
+
+  if (activeExp && expZoneName) {
+    lines.push(
+      `Chuyến đi: ${expZoneName} [${activeExp.phase}] · tiến độ ${activeExp.pct}%${activeExp.eta_sec > 0 ? ` (còn ~${Math.ceil(activeExp.eta_sec / 60)}p)` : ''}.`
+    );
+  } else if (scavenger) {
+    lines.push(
+      `Nhân sự trực trạm: ${scavenger.name} — HP ${scavenger.hp}/100, Thể lực ${Math.round(scavenger.stamina)}/100, Xạ ${Math.round(scavenger.radiation)}%.`
+    );
+  }
+
+  if (corpseBeaconZoneId) {
+    const bZone = config.zones[corpseBeaconZoneId]?.name ?? corpseBeaconZoneId;
+    lines.push(`Tín hiệu di vật đang phát tại ${bZone}.`);
+  }
+
+  if (latestLedger) {
+    lines.push(
+      `Tin gần nhất [${formatLocalHm(latestLedger.occurred_at_utc_ms)}]: ${latestLedger.summary_short}`
+    );
+  }
+
+  return {
+    day_key: world.last_heartbeat_day,
+    generated_hm: formatLocalHm(nowUtcMs),
+    severity,
+    headline,
+    lines,
+  };
 }
 
 export function buildCoreWorldState(
@@ -184,7 +334,47 @@ export function buildCoreWorldState(
       `SELECT seq, event_id, event_type, actor_type, location, summary_short, occurred_at_utc_ms
        FROM event_ledger WHERE world_id = ? ORDER BY seq DESC LIMIT 20`
     )
-    .all(worldId);
+    .all(worldId) as Array<{
+    seq: number;
+    event_id: string;
+    event_type: string;
+    actor_type: string;
+    location: string;
+    summary_short: string;
+    occurred_at_utc_ms: number;
+  }>;
+
+  const decodedRows = db
+    .prepare('SELECT tape_id, decoded_at_utc_ms FROM decoded_tapes WHERE world_id = ? ORDER BY decoded_at_utc_ms ASC')
+    .all(worldId) as Array<{ tape_id: string; decoded_at_utc_ms: number }>;
+  const decodedTapes = decodedRows
+    .map((r) => {
+      const meta = config.storyTapes.find((t) => t.id === r.tape_id);
+      if (!meta) return null;
+      return {
+        id: meta.id,
+        code: meta.code,
+        title: meta.title,
+        location: meta.location,
+        content: meta.content,
+        decoded_at_utc_ms: r.decoded_at_utc_ms,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const radioBulletin = buildRadioBulletin({
+    config,
+    world,
+    resources,
+    buildings,
+    scavenger,
+    candidatesCount: candidates.length,
+    activeExp: activeExpedition,
+    corpseBeaconZoneId: (corpseBeacon as { zone_id?: string } | null)?.zone_id ?? null,
+    crisesCount: crises.length,
+    latestLedger: recentLedger[0],
+    nowUtcMs,
+  });
 
   return {
     world: {
@@ -222,6 +412,8 @@ export function buildCoreWorldState(
     gear,
     crises,
     recent_ledger: recentLedger,
+    decoded_tapes: decodedTapes,
+    radio_bulletin: radioBulletin,
   };
 }
 
@@ -356,11 +548,28 @@ export function buildEspState(
         ? 'ALERT'
         : 'NONE';
 
+  const expZoneName = exp ? (config.zones[exp.zone_id]?.name ?? exp.zone_id) : null;
+  let bulletinText = `TRAM 09: Nuoc ${Math.round(res.water)} · Luong ${Math.round(res.food)} · Dien ${Math.round(res.power)}`;
+  if (alertPriority === 'CRISIS') {
+    bulletinText = `KHAN: ${pendingCrisisCount} su co can cu cho xu ly`;
+  } else if (alertPriority === 'EVENT' && pendingRaw) {
+    bulletinText = `DIEN KHAN: ${pendingRaw.title}`;
+  } else if (alertPriority === 'CLAIM' && expZoneName) {
+    bulletinText = `NHAN DO: Ve tu ${expZoneName}`;
+  } else if (alertPriority === 'RECRUIT') {
+    bulletinText = 'NHAN SU: Can tuyen Scavenger moi';
+  } else if (world.is_hibernating) {
+    bulletinText = 'NGU DONG: Luoi Pin dang sac bu';
+  } else if (exp && expProgress && expZoneName) {
+    bulletinText = `THUC DIA: ${expZoneName} (${expProgress.pct}%)`;
+  }
+
   const payload: EspStatePayload = {
     rev: world.state_rev,
     sync_hm: formatLocalHm(nowUtcMs),
     alert_priority: alertPriority,
     haptic: hapticOverride ?? defaultHaptic,
+    bulletin: bulletinText.slice(0, 80),
     base: {
       water: Math.round(res.water),
       food: Math.round(res.food),
@@ -418,6 +627,8 @@ export function buildEspState(
       payload.inbox.pop();
     } else if (payload.cache.gear.length > 0) {
       payload.cache.gear.pop();
+    } else if (payload.bulletin.length > 0) {
+      payload.bulletin = '';
     } else {
       break;
     }

@@ -19,11 +19,42 @@ export function useItem(
   nowUtcMs: number
 ): void {
   const item = config.items[itemId];
-  if (!item || !item.usable || !item.effects) {
+  if (!item || !item.usable || (!item.effects && itemId !== 'story_tape')) {
     throw new DomainError('ERR_INVALID_PAYLOAD', `Vật phẩm không thể sử dụng trực tiếp: ${itemId}`, 400);
   }
 
-  const eff = item.effects;
+  if (itemId === 'story_tape') {
+    const decodedRows = db
+      .prepare('SELECT tape_id FROM decoded_tapes WHERE world_id = ?')
+      .all(worldId) as Array<{ tape_id: string }>;
+    const decodedSet = new Set(decodedRows.map((r) => r.tape_id));
+    const nextTape = config.storyTapes.find((t) => !decodedSet.has(t.id));
+    if (!nextTape) {
+      throw new DomainError(
+        'ERR_STALE_COMMAND',
+        'Toàn bộ băng ghi âm hồ sơ thực địa đã được giải mã.'
+      );
+    }
+
+    consumeInventoryItem(db, worldId, 'story_tape', 1);
+    db.prepare(
+      'INSERT INTO decoded_tapes (world_id, tape_id, decoded_at_utc_ms) VALUES (?, ?, ?)'
+    ).run(worldId, nextTape.id, nowUtcMs);
+
+    appendLedger(db, {
+      worldId,
+      eventType: 'STORY_TAPE_DECODED',
+      actorType: 'OPERATOR',
+      location: 'base',
+      facts: { tape_id: nextTape.id, code: nextTape.code, title: nextTape.title },
+      outcome: { location: nextTape.location, content: nextTape.content },
+      summaryShort: truncateSummary(`Giải mã ${nextTape.code} (${nextTape.title}): ${nextTape.content}`),
+      occurredAtUtcMs: nowUtcMs,
+    });
+    return;
+  }
+
+  const eff = item.effects!;
   const affectsScavengerOnly =
     eff.base_water === undefined &&
     eff.base_food === undefined &&
@@ -225,15 +256,30 @@ export function craftItem(
   }
 
   const powerCost = recipe.power_cost ?? 0;
+  let currentPower = 0;
   if (powerCost > 0) {
     const res = db
       .prepare('SELECT power FROM base_resources WHERE world_id = ?')
       .get(worldId) as { power: number };
-    if (res.power < powerCost) {
+    currentPower = res.power;
+    if (currentPower < powerCost) {
       throw new DomainError('ERR_INSUFFICIENT_RESOURCES', `Cần ${powerCost} Điện để chế tạo.`);
     }
+  }
+
+  // Kiểm tra đủ toàn bộ nguyên liệu trước khi trừ bất kỳ tài nguyên nào
+  for (const [ingId, qty] of Object.entries(recipe.ingredients)) {
+    const row = db
+      .prepare('SELECT qty FROM inventory_stacks WHERE world_id = ? AND item_id = ?')
+      .get(worldId, ingId) as { qty: number } | undefined;
+    if (!row || row.qty < qty) {
+      throw new DomainError('ERR_INSUFFICIENT_RESOURCES', `Không đủ vật phẩm: ${ingId}`);
+    }
+  }
+
+  if (powerCost > 0) {
     db.prepare('UPDATE base_resources SET power = ?, updated_at_utc_ms = ? WHERE world_id = ?').run(
-      res.power - powerCost,
+      currentPower - powerCost,
       nowUtcMs,
       worldId
     );

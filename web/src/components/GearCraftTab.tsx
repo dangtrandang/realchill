@@ -13,7 +13,24 @@ export function GearCraftTab(props: {
   for (const row of state.inventory) invMap.set(row.item_id, row.qty);
 
   const wbLv = state.buildings.find((b) => b.building_id === 'workbench')?.level ?? 1;
+  const repairDiscountPct =
+    meta.buildings.workbench?.levels[String(wbLv)]?.repair_discount_pct ?? 0;
+  const repairCostEntries = Object.entries(meta.workbench_repair_cost.ingredients).map(
+    ([id, baseQty]) => ({
+      id,
+      name: meta.items[id]?.name ?? id,
+      have: invMap.get(id) ?? 0,
+      need: Math.max(1, Math.round(baseQty * (1 - repairDiscountPct / 100))),
+    })
+  );
+  const canWorkbenchRepair = repairCostEntries.every((e) => e.have >= e.need);
+  const repairCostText = repairCostEntries.map((e) => `${e.need} ${e.name}`).join(' + ');
+  const repairCostTitle = `Cần: ${repairCostEntries
+    .map((e) => `${e.name} (${e.have}/${e.need})`)
+    .join(', ')}${repairDiscountPct > 0 ? ` · Đã giảm ${repairDiscountPct}%` : ''}`;
+
   const repairKits = invMap.get('repair_kit') ?? 0;
+  const allTapesDecoded = state.decoded_tapes.length >= meta.story_tapes_total;
   const equippedBySlot = new Map<GearSlot, GearItem>();
   const stashGear: GearItem[] = [];
 
@@ -92,12 +109,13 @@ export function GearCraftTab(props: {
                           </button>
                           <button
                             className="btn"
-                            disabled={busy}
+                            disabled={busy || !canWorkbenchRepair}
+                            title={repairCostTitle}
                             onClick={() =>
                               onCommand('REPAIR_GEAR', { gear_id: gear.id, method: 'workbench' })
                             }
                           >
-                            Sửa tại bàn
+                            Sửa tại bàn ({repairCostText})
                           </button>
                         </>
                       )}
@@ -152,18 +170,33 @@ export function GearCraftTab(props: {
                       Trang bị
                     </button>
                     {g.durability < g.max_durability && (
-                      <button
-                        className="btn"
-                        disabled={busy}
-                        onClick={() =>
-                          onCommand('REPAIR_GEAR', {
-                            gear_id: g.id,
-                            method: repairKits > 0 ? 'repair_kit' : 'workbench',
-                          })
-                        }
-                      >
-                        Sửa
-                      </button>
+                      <>
+                        <button
+                          className="btn btn-primary"
+                          disabled={busy || repairKits <= 0}
+                          onClick={() =>
+                            onCommand('REPAIR_GEAR', {
+                              gear_id: g.id,
+                              method: 'repair_kit',
+                            })
+                          }
+                        >
+                          Sửa (Kit: {repairKits})
+                        </button>
+                        <button
+                          className="btn"
+                          disabled={busy || !canWorkbenchRepair}
+                          title={repairCostTitle}
+                          onClick={() =>
+                            onCommand('REPAIR_GEAR', {
+                              gear_id: g.id,
+                              method: 'workbench',
+                            })
+                          }
+                        >
+                          Sửa tại bàn ({repairCostText})
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -198,6 +231,17 @@ export function GearCraftTab(props: {
           <div className="ledger-notebook">
             {state.inventory.map((row) => {
               const m = meta.items[row.item_id];
+              const isStoryTape = row.item_id === 'story_tape';
+              const isScavOnly =
+                !isStoryTape &&
+                m?.usable &&
+                m.effects?.base_water === undefined &&
+                m.effects?.base_food === undefined;
+              const useDisabled =
+                busy ||
+                (isStoryTape && allTapesDecoded) ||
+                Boolean(isScavOnly && (!scav || scav.status !== 'IDLE'));
+
               return (
                 <div key={row.item_id} className="ledger-row">
                   <span>
@@ -209,10 +253,14 @@ export function GearCraftTab(props: {
                     {m?.usable && (
                       <button
                         className="btn"
-                        disabled={busy}
+                        disabled={useDisabled}
                         onClick={() => onCommand('USE_ITEM', { item_id: row.item_id })}
                       >
-                        Dùng
+                        {isStoryTape
+                          ? allTapesDecoded
+                            ? 'Đã giải mã hết'
+                            : 'Giải mã băng'
+                          : 'Dùng'}
                       </button>
                     )}
                   </div>
@@ -220,6 +268,27 @@ export function GearCraftTab(props: {
               );
             })}
           </div>
+
+          {state.decoded_tapes.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <div className="muted" style={{ marginBottom: 6, fontWeight: 700 }}>
+                Hồ Sơ Băng Ghi Âm Đã Giải Mã ({state.decoded_tapes.length}/{meta.story_tapes_total})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {state.decoded_tapes.map((t) => (
+                  <div key={t.id} className="subcard">
+                    <div className="row-between" style={{ marginBottom: 2 }}>
+                      <strong>
+                        [{t.code}] {t.title}
+                      </strong>
+                      <span className="mono muted">{t.location}</span>
+                    </div>
+                    <div style={{ fontSize: 12.5 }}>{t.content}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

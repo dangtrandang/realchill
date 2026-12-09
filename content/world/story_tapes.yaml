@@ -1,0 +1,22 @@
+# Hồ sơ băng ghi âm thực địa cố định (Phase 1 — không dùng LLM)
+story_tapes:
+  - id: tape_01_tram09_log
+    code: "BĂNG-01"
+    title: "Nhật ký bàn giao Trạm 09"
+    location: "Phòng máy phát Trạm 09"
+    content: "Ca trực cuối khóa van nước tầng hầm trước khi mất liên lạc. Sổ bàn giao ghi vẫn còn hai kho vật tư bỏ ngỏ quanh vành đai cũ."
+  - id: tape_02_metro_evac
+    code: "BĂNG-02"
+    title: "Thông báo sơ tán Tuyến Metro B2"
+    location: "Hầm Metro Ngập Nước"
+    content: "Đoàn tàu bảo trì dừng khẩn tại ga ngầm khi mực nước ngầm dâng tràn. Tổ kỹ thuật để lại vali linh kiện gần cửa thoát hiểm số 3."
+  - id: tape_03_lab_containment
+    code: "BĂNG-03"
+    title: "Bản ghi buồng thí nghiệm số 4"
+    location: "Khu Nghiên Cứu Bỏ Hoang"
+    content: "Lõi pin dự phòng tự ngắt để giữ niêm phong mẫu vật. Người ghi âm dặn kiểm tra bộ đếm Geiger trước khi mở tủ máy chủ phía đông."
+  - id: tape_04_tower_frequency
+    code: "BĂNG-04"
+    title: "Tín hiệu thử nghiệm Đỉnh Tháp"
+    location: "Tháp Phát Sóng Tầng Cao"
+    content: "Tần số 142.8 MHz vẫn phát tiếng bíp định kỳ lúc 06:00 mỗi sáng. Trạm thu xa phía bắc từng xác nhận bắt được sóng sạch từ đỉnh tháp."

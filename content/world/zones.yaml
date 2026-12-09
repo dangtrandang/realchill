@@ -15,10 +15,11 @@ zones:
       map_fragments_cost: 0
       permanent_unlock_required: null
     loot_table:
-      - { item_id: scrap_metal, min: 2, max: 5, weight: 40 }
-      - { item_id: cloth,       min: 2, max: 4, weight: 30 }
-      - { item_id: clean_water, min: 1, max: 2, weight: 20 }
-      - { item_id: map_fragment, min: 1, max: 1, weight: 10 }
+      - { item_id: scrap_metal,      min: 2, max: 5, weight: 32 }
+      - { item_id: cloth,            min: 2, max: 4, weight: 22 }
+      - { item_id: electronic_parts, min: 1, max: 2, weight: 20 }
+      - { item_id: clean_water,      min: 1, max: 2, weight: 16 }
+      - { item_id: map_fragment,     min: 1, max: 1, weight: 10 }
 
   abandoned_market:
     name: "Chợ Đầu Mối Hoang"
@@ -35,10 +36,11 @@ zones:
       map_fragments_cost: 0
       permanent_unlock_required: null
     loot_table:
-      - { item_id: canned_food, min: 1, max: 3, weight: 40 }
-      - { item_id: cloth,       min: 1, max: 3, weight: 25 }
-      - { item_id: clean_water, min: 1, max: 2, weight: 20 }
-      - { item_id: map_fragment, min: 1, max: 1, weight: 15 }
+      - { item_id: canned_food,      min: 1, max: 3, weight: 35 }
+      - { item_id: cloth,            min: 1, max: 3, weight: 21 }
+      - { item_id: clean_water,      min: 1, max: 2, weight: 18 }
+      - { item_id: map_fragment,     min: 1, max: 1, weight: 14 }
+      - { item_id: electronic_parts, min: 1, max: 1, weight: 12 }
 
   field_hospital:
     name: "Bệnh Viện Dã Chiến"

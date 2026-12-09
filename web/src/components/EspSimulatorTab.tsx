@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, espGetState, espSync, nextIdempotencyKey } from '../api/client';
+import {
+  LS_SNAPSHOT_KEY,
+  enqueueOutboxCommand,
+  loadOutbox,
+  loadWifiFlag,
+  saveOutbox,
+  saveWifiFlag,
+  syncOutbox,
+} from '../api/outbox';
 import type { CommandResult, EspOutboxCommand, EspStatePayload } from '../api/types';
 import { ART, getZoneArtUrl, getZoneVisual } from './Icons';
 
 type SimScreen = 'HUD' | 'EVENT' | 'ACTIONS' | 'GEAR';
-
-const LS_SNAPSHOT_KEY = 'realchill_esp_sim_snapshot_v1';
-const LS_OUTBOX_KEY = 'realchill_esp_sim_outbox_v1';
 
 function formatMmSs(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -24,15 +30,6 @@ function loadSavedSnapshot(): EspStatePayload | null {
   }
 }
 
-function loadSavedOutbox(): EspOutboxCommand[] {
-  try {
-    const raw = localStorage.getItem(LS_OUTBOX_KEY);
-    return raw ? (JSON.parse(raw) as EspOutboxCommand[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 export function EspSimulatorTab(props: {
   bearerToken: string;
   deviceId: string;
@@ -41,13 +38,14 @@ export function EspSimulatorTab(props: {
 }) {
   const { bearerToken, deviceId, onConfigChange, onWebRefresh } = props;
 
-  const [wifiOn, setWifiOn] = useState(true);
+  const [wifiOn, setWifiOn] = useState<boolean>(() => loadWifiFlag(localStorage));
   const [zoom, setZoom] = useState<1 | 2>(2);
   const [screen, setScreen] = useState<SimScreen>('HUD');
   const [cursor, setCursor] = useState(0);
   const [eventStep, setEventStep] = useState(0);
   const [esp, setEsp] = useState<EspStatePayload | null>(() => loadSavedSnapshot());
-  const [outbox, setOutbox] = useState<EspOutboxCommand[]>(() => loadSavedOutbox());
+  const [outbox, setOutbox] = useState<EspOutboxCommand[]>(() => loadOutbox(localStorage));
+  const outboxRef = useRef<EspOutboxCommand[]>(outbox);
   const [etaLeft, setEtaLeft] = useState(0);
   const [hapticAnim, setHapticAnim] = useState(false);
   const [screenMsg, setScreenMsg] = useState<string | null>(null);
@@ -70,37 +68,43 @@ export function EspSimulatorTab(props: {
   }, []);
 
   const persistOutbox = useCallback((next: EspOutboxCommand[]) => {
+    outboxRef.current = next;
     setOutbox(next);
-    localStorage.setItem(LS_OUTBOX_KEY, JSON.stringify(next));
+    saveOutbox(localStorage, next);
   }, []);
 
-  const fetchEspState = useCallback(async () => {
-    if (!wifiOn) return;
-    setBusy(true);
-    try {
-      const res = await espGetState({ bearerToken: bearerToken || undefined, deviceId });
-      persistSnapshot(res.payload);
-      setBytes(res.bytes);
-      setLatencyMs(res.latencyMs);
-      setRawJson(JSON.stringify(res.payload, null, 2));
-      setEtaLeft(res.payload.exp?.eta_sec ?? 0);
-      triggerHaptic(res.payload.haptic);
-      setScreenMsg(null);
-    } catch (err) {
-      setScreenMsg(err instanceof ApiError ? err.message : 'Lỗi kết nối ESP API.');
-    } finally {
-      setBusy(false);
-    }
-  }, [wifiOn, bearerToken, deviceId, persistSnapshot, triggerHaptic]);
-
-  const flushOutboxAndSync = useCallback(
-    async (cmds: EspOutboxCommand[]) => {
-      if (!wifiOn || cmds.length === 0) return;
+  const fetchEspState = useCallback(
+    async (forceOnline = false) => {
+      if (!wifiOn && !forceOnline) return;
       setBusy(true);
       try {
-        const res = await espSync(cmds, { bearerToken: bearerToken || undefined, deviceId });
+        const res = await espGetState({ bearerToken: bearerToken || undefined, deviceId });
+        persistSnapshot(res.payload);
+        setBytes(res.bytes);
+        setLatencyMs(res.latencyMs);
+        setRawJson(JSON.stringify(res.payload, null, 2));
+        setEtaLeft(res.payload.exp?.eta_sec ?? 0);
+        triggerHaptic(res.payload.haptic);
+        setScreenMsg(null);
+      } catch (err) {
+        setScreenMsg(err instanceof ApiError ? err.message : 'Lỗi kết nối ESP API.');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [wifiOn, bearerToken, deviceId, persistSnapshot, triggerHaptic]
+  );
+
+  const flushOutboxAndSync = useCallback(
+    async (cmds: EspOutboxCommand[], forceOnline = false) => {
+      if ((!wifiOn && !forceOnline) || cmds.length === 0) return;
+      setBusy(true);
+      try {
+        const { result: res, remaining } = await syncOutbox(cmds, (batch) =>
+          espSync(batch, { bearerToken: bearerToken || undefined, deviceId })
+        );
         persistSnapshot(res.state);
-        persistOutbox([]);
+        persistOutbox(remaining);
         setBytes(res.bytes);
         setLatencyMs(res.latencyMs);
         setRawJson(res.rawJson);
@@ -110,7 +114,12 @@ export function EspSimulatorTab(props: {
         setScreenMsg(`Sync: ${res.applied} OK, ${res.skipped} bỏ qua`);
         await onWebRefresh();
       } catch (err) {
-        setScreenMsg(err instanceof ApiError ? err.message : 'Sync thất bại.');
+        // Giữ nguyên Outbox trong state & localStorage nếu đồng bộ thất bại
+        setScreenMsg(
+          err instanceof ApiError
+            ? `Sync lỗi (giữ Outbox): ${err.message}`
+            : 'Sync thất bại — lệnh vẫn giữ trong Outbox.'
+        );
       } finally {
         setBusy(false);
       }
@@ -119,8 +128,13 @@ export function EspSimulatorTab(props: {
   );
 
   useEffect(() => {
-    void fetchEspState();
-  }, [fetchEspState]);
+    if (!wifiOn) return;
+    if (outboxRef.current.length > 0) {
+      void flushOutboxAndSync(outboxRef.current, true);
+    } else {
+      void fetchEspState(true);
+    }
+  }, [wifiOn, fetchEspState, flushOutboxAndSync]);
 
   useEffect(() => {
     if (!wifiOn || !esp?.exp || esp.exp.eta_sec <= 0) return;
@@ -136,28 +150,20 @@ export function EspSimulatorTab(props: {
     return () => window.clearInterval(t);
   }, [wifiOn, esp?.exp?.id, esp?.exp?.phase, esp?.exp?.eta_sec, fetchEspState]);
 
-  async function toggleWifi() {
+  function toggleWifi() {
     const nextWifi = !wifiOn;
+    saveWifiFlag(localStorage, nextWifi);
     setWifiOn(nextWifi);
     setScreenMsg(nextWifi ? 'Đang nối lại Wi-Fi...' : 'Đã ngắt Wi-Fi (Cache/Outbox)');
-    if (nextWifi) {
-      if (outbox.length > 0) {
-        await flushOutboxAndSync(outbox);
-      } else {
-        await fetchEspState();
-      }
-    }
   }
 
   function queueOfflineCommand(cmd: string, payload: Record<string, unknown>, label: string) {
-    const entry: EspOutboxCommand = {
+    const nextOutbox = enqueueOutboxCommand(outboxRef.current, {
       idempotency_key: nextIdempotencyKey(deviceId || 'esp32'),
-      client_seq: outbox.length + 1,
       command_type: cmd,
       payload,
       label,
-    };
-    const nextOutbox = [...outbox, entry];
+    });
     persistOutbox(nextOutbox);
 
     if (esp && cmd === 'USE_ITEM' && typeof payload.item_id === 'string') {
@@ -198,7 +204,8 @@ export function EspSimulatorTab(props: {
       command_type: cmd,
       payload,
     };
-    await flushOutboxAndSync([entry]);
+    const batch = outboxRef.current.length > 0 ? [...outboxRef.current, entry] : [entry];
+    await flushOutboxAndSync(batch, true);
   }
 
   function handleRotate(dir: -1 | 1) {
@@ -607,9 +614,9 @@ export function EspSimulatorTab(props: {
               <button
                 className="btn btn-primary"
                 disabled={busy}
-                onClick={() => void flushOutboxAndSync(outbox)}
+                onClick={() => void flushOutboxAndSync(outbox, true)}
               >
-                Đẩy Outbox ngay
+                Thử đồng bộ lại Outbox
               </button>
             )}
             {outbox.length > 0 && (
@@ -618,6 +625,12 @@ export function EspSimulatorTab(props: {
               </button>
             )}
           </div>
+
+          {esp?.bulletin && (
+            <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+              <strong>Bản tin ESP32:</strong> <span className="mono">{esp.bulletin}</span>
+            </div>
+          )}
 
           {outbox.length > 0 && (
             <div className="raw-json" style={{ marginTop: 8, maxHeight: 110 }}>

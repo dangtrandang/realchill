@@ -95,6 +95,23 @@ export interface LedgerItem {
   occurred_at_utc_ms: number;
 }
 
+export interface RadioBulletin {
+  day_key: string;
+  generated_hm: string;
+  severity: 'NORMAL' | 'WARN' | 'ALERT';
+  headline: string;
+  lines: string[];
+}
+
+export interface DecodedTape {
+  id: string;
+  code: string;
+  title: string;
+  location: string;
+  content: string;
+  decoded_at_utc_ms: number;
+}
+
 export interface CoreWorldState {
   world: {
     id: string;
@@ -134,6 +151,8 @@ export interface CoreWorldState {
   gear: GearItem[];
   crises: unknown[];
   recent_ledger: LedgerItem[];
+  decoded_tapes: DecodedTape[];
+  radio_bulletin: RadioBulletin;
 }
 
 export interface ZoneMeta {
@@ -204,6 +223,10 @@ export interface ContentMeta {
     floor_tier3_min_power: number;
     daily_drain: { water: number; food: number; power: number };
   };
+  workbench_repair_cost: {
+    ingredients: Record<string, number>;
+  };
+  story_tapes_total: number;
 }
 
 export interface CommandResult {
@@ -222,6 +245,7 @@ export interface EspStatePayload {
   sync_hm: string;
   alert_priority: 'CRISIS' | 'EVENT' | 'CLAIM' | 'RECRUIT' | 'NONE';
   haptic: 'CONFIRM' | 'ALERT' | 'DANGER' | 'NONE';
+  bulletin?: string;
   base: {
     water: number;
     food: number;

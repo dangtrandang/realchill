@@ -98,12 +98,12 @@ export function applyDailyHeartbeat(
 
   // Bước 2: Sản xuất thụ động (solar_grid luôn hoạt động để tạo đường phục hồi)
   let nextPower = Math.min(res.power_max, res.power + solarOut);
+  const purifierProduced = nextPower > floor ? purifierOut : 0;
   let nextWater =
-    nextPower > floor ? Math.min(res.water_max, res.water + purifierOut) : res.water;
+    purifierProduced > 0 ? Math.min(res.water_max, res.water + purifierProduced) : res.water;
+  const gardenProduced = nextPower > floor && nextWater > floor ? gardenOut : 0;
   let nextFood =
-    nextPower > floor && nextWater > floor
-      ? Math.min(res.food_max, res.food + gardenOut)
-      : res.food;
+    gardenProduced > 0 ? Math.min(res.food_max, res.food + gardenProduced) : res.food;
 
   // Bước 3: Tiêu hao thụ động & Bảo vệ sàn Realchill (không kéo dưới 10 và không kéo âm)
   const drain = config.resources.daily_drain;
@@ -129,7 +129,7 @@ export function applyDailyHeartbeat(
       location: 'base',
       facts: {
         day_key: dayKey,
-        produced: { power: solarOut, water: nextPower > floor ? purifierOut : 0 },
+        produced: { power: solarOut, water: purifierProduced, food: gardenProduced },
       },
       outcome: { water: nextWater, food: nextFood, power: nextPower, is_hibernating: isHibernating },
       summaryShort: isHibernating

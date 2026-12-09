@@ -24,7 +24,7 @@ buildings:
         hidden_signal_bonus_pct: 15
         upgrade_cost:
           power: 20
-          items: { alloy_plate: 5, electronic_parts: 10, battery_cell: 4, energy_core: 1 }
+          items: { alloy_plate: 6, electronic_parts: 10, battery_cell: 5 }
 
   water_purifier:
     name: "Máy Lọc Nước"

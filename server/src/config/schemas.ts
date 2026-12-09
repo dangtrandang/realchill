@@ -264,3 +264,17 @@ export const EncountersP1Schema = z.object({
     )
     .min(1),
 });
+
+export const StoryTapesConfigSchema = z.object({
+  story_tapes: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        code: z.string().min(1).max(16),
+        title: z.string().min(1).max(80),
+        location: z.string().min(1).max(80),
+        content: z.string().min(1).max(240),
+      })
+    )
+    .min(1),
+});

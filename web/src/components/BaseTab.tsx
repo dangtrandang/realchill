@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getLedger } from '../api/client';
 import type { ContentMeta, CoreWorldState, LedgerItem } from '../api/types';
 import { ART, BuildingIcon } from './Icons';
@@ -45,23 +45,35 @@ export function BaseTab(props: {
   onCommand: (cmd: string, payload: Record<string, unknown>) => Promise<void>;
 }) {
   const { state, meta, busy, onCommand } = props;
-  const { resources, buildings, scavenger, candidates, inventory, world } = state;
+  const { resources, buildings, scavenger, candidates, inventory, world, radio_bulletin: bulletin } = state;
+  const [showFullLedger, setShowFullLedger] = useState(false);
   const [extraLedger, setExtraLedger] = useState<LedgerItem[] | null>(null);
   const [loadingLedger, setLoadingLedger] = useState(false);
 
   const invMap = new Map<string, number>();
   for (const row of inventory) invMap.set(row.item_id, row.qty);
 
-  const ledgerList = extraLedger ?? state.recent_ledger;
+  const ledgerList = showFullLedger && extraLedger ? extraLedger : state.recent_ledger;
+  const latestSeq = state.recent_ledger[0]?.seq ?? 0;
 
-  async function handleLoadMoreLedger() {
+  useEffect(() => {
+    if (!showFullLedger) return;
+    let active = true;
     setLoadingLedger(true);
-    try {
-      const res = await getLedger(undefined, 50);
-      setExtraLedger(res.items);
-    } finally {
-      setLoadingLedger(false);
-    }
+    void getLedger(undefined, 50)
+      .then((res) => {
+        if (active) setExtraLedger(res.items);
+      })
+      .finally(() => {
+        if (active) setLoadingLedger(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [showFullLedger, state.world.state_rev, latestSeq]);
+
+  function handleToggleFullLedger() {
+    setShowFullLedger((prev) => !prev);
   }
 
   return (
@@ -73,6 +85,37 @@ export function BaseTab(props: {
           Vườn thủy canh chạy khi Điện &amp; Nước &gt; {meta.resources.floor}. Cần Nước &amp; Điện &gt; 20 để mở lại Tầng 3–4.
         </div>
       )}
+
+      {/* Bản Tin Radio Trạm 09 (Dữ liệu thực từ Server) */}
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="card-title">
+          <span>Bản Tin Radio Trạm 09 — Ngày {bulletin.day_key}</span>
+          <span
+            className={`stamp ${
+              bulletin.severity === 'ALERT'
+                ? 'stamp-red'
+                : bulletin.severity === 'WARN'
+                  ? 'stamp-amber'
+                  : 'stamp-green'
+            }`}
+          >
+            {bulletin.severity === 'ALERT'
+              ? 'CẢNH BÁO KHẨN'
+              : bulletin.severity === 'WARN'
+                ? 'LƯU Ý'
+                : 'BÌNH THƯỜNG'}{' '}
+            · {bulletin.generated_hm}
+          </span>
+        </div>
+        <div style={{ fontWeight: 700, marginBottom: 6 }}>{bulletin.headline}</div>
+        <div className="ledger-notebook">
+          {bulletin.lines.map((line, i) => (
+            <div key={i} className="ledger-row" style={{ fontSize: 12.5 }}>
+              <span>• {line}</span>
+            </div>
+          ))}
+        </div>
+      </div>
 
       <div className="grid-2" style={{ marginBottom: 14 }}>
         {/* Hồ sơ Căn cứ Trạm 09 + Ảnh tư liệu */}
@@ -330,8 +373,12 @@ export function BaseTab(props: {
       <div className="card">
         <div className="card-title">
           <span>Sổ Công Tác (`Event Ledger`)</span>
-          <button className="btn" disabled={loadingLedger} onClick={handleLoadMoreLedger}>
-            {loadingLedger ? 'Đang lục sổ...' : 'Mở 50 dòng gần nhất'}
+          <button className="btn" disabled={loadingLedger} onClick={handleToggleFullLedger}>
+            {loadingLedger
+              ? 'Đang lục sổ...'
+              : showFullLedger
+                ? 'Thu gọn (20 dòng)'
+                : 'Mở 50 dòng gần nhất'}
           </button>
         </div>
         <div className="ledger-notebook">

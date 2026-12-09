@@ -45,6 +45,8 @@ export function registerCoreRoutes(
       affixes: config.gear.affixes,
       affix_caps: config.gear.affix_caps,
       resources: config.resources,
+      workbench_repair_cost: config.workbenchRepairCost,
+      story_tapes_total: config.storyTapes.length,
     };
   });
 

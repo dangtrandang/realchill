@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
+import { advanceWorldTo } from '../clock/catchup.js';
 import type { EnvConfig } from '../config/env.js';
 import type { GameConfig } from '../config/yaml-loader.js';
 import { backupDatabase, withTx } from '../db/client.js';
@@ -75,6 +76,7 @@ export function registerAdminRoutes(
       });
     }
     withTx(db, () => {
+      advanceWorldTo(db, config, 'default', Date.now());
       if (parsed.data.time_scale !== undefined) {
         db.prepare("UPDATE worlds SET time_scale = ? WHERE id = 'default'").run(
           parsed.data.time_scale

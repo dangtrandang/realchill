@@ -14,7 +14,7 @@ encounters:
           hp_delta: -8
           radiation_delta: 0
           morale_delta: 4
-          items: { canned_food: 1, scrap_metal: 2 }
+          items: { canned_food: 1, scrap_metal: 2, electronic_parts: 1 }
           summary: "Cạy được tủ đồ sắt, xước nhẹ tay."
       - id: skip
         label: "Bỏ qua cho an toàn"
@@ -49,6 +49,31 @@ encounters:
           morale_delta: 0
           items: { scrap_metal: 2 }
           summary: "Thu thêm ít phế liệu ở tầng trệt."
+
+  - id: enc_t1_broken_radio
+    min_tier: 1
+    max_tier: 2
+    title: "Đài phát thanh cũ"
+    pages:
+      - "Một máy thu phát sóng dân sự nằm vùi dưới đống gạch vỡ ở hành lang."
+      - "Vỏ máy đã nứt nhưng bảng mạch và tụ lọc bên trong vẫn còn sáng."
+    choices:
+      - id: salvage_board
+        label: "Tháo bo mạch còn nguyên"
+        outcome:
+          hp_delta: -4
+          radiation_delta: 0
+          morale_delta: 2
+          items: { electronic_parts: 2, scrap_metal: 1 }
+          summary: "Tháo được bo mạch nguyên vẹn, xước nhẹ ngón tay."
+      - id: take_parts
+        label: "Gỡ nhanh vài linh kiện"
+        outcome:
+          hp_delta: 0
+          radiation_delta: 0
+          morale_delta: 0
+          items: { electronic_parts: 1 }
+          summary: "Gỡ nhanh một ít linh kiện rồi rút đi an toàn."
 
   - id: enc_t2_med_cabinet
     min_tier: 2

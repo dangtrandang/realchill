@@ -12,14 +12,13 @@ Game sinh tồn hậu tận thế **RTS bất đồng bộ chơi đơn (Solo)**,
 
 ---
 
-## 2. Trạng thái hiện tại (Checkpoint trước Phase 1 Audit Fix)
-
-Đây là mốc lưu trữ sạch trước khi sửa các vấn đề cân bằng/logic từ Phase 1 Audit và mở rộng bộ kiểm thử:
+## 2. Trạng thái hiện tại (Hoàn thiện Phase 1 — Đã kiểm chứng tiến trình Tầng 1 → Tầng 4)
 
 - **Đặc tả thiết kế:** Đã chốt [docs/01-world-design.md](docs/01-world-design.md) (`v2.1`) và [docs/02-server-spec.md](docs/02-server-spec.md) (`v1.1`).
-- **Backend Phase 1 (`server/`):** Fastify v5 + `node:sqlite` (WAL) + TypeScript + Zod + 9 file cấu hình YAML tại `content/world/`. Hỗ trợ xác thực chủ sở hữu qua cookie session, `device_tokens` thu hồi được cho ESP32, `idempotency_key` + Outbox batch sync, RTS timeline, offline catch-up, crafting/repair/equip, và SQLite online backup.
-- **Web Companion & ESP32 Simulator (`web/`):** Vite 6 + React 19 + TypeScript với giao diện hồ sơ giấy cũ (*Sepia Parchment / Bunker Dossier*), 5 tab chức năng, 11 ảnh minh họa sepia tại `web/public/art/`, bản đồ 8 khu vực phân 4 tầng kèm mã màu nhận diện, và máy giả lập ST7789 `240×135` kết nối API thật.
-- **Bước kế tiếp:** Xử lý các lỗi đã phát hiện khi audit Phase 1 (Giai đoạn B) và mở rộng bộ test lên 12 kịch bản thực chiến (Giai đoạn C) trước khi nạp firmware `GameApp` lên ESP32-S3 thật.
+- **Backend Phase 1 (`server/`):** Fastify v5 + `node:sqlite` (WAL, 2 migrations gồm `002_decoded_tapes.sql`) + TypeScript + Zod + 10 file cấu hình YAML tại `content/world/` (gồm `story_tapes.yaml`). Hỗ trợ xác thực chủ sở hữu qua cookie session, `device_tokens` thu hồi được cho ESP32, `idempotency_key` + Outbox batch sync, RTS timeline, offline catch-up an toàn khi đổi `time_scale`, 3 modifier nghề nghiệp, giải mã `story_tape`, Bản Tin Radio Trạm 09 deterministic từ dữ liệu thật, và SQLite online backup.
+- **Web Companion & ESP32 Simulator (`web/`):** Vite 6 + React 19 + TypeScript với giao diện hồ sơ giấy cũ (*Sepia Parchment / Bunker Dossier*), 5 tab chức năng, 11 ảnh minh họa sepia tại `web/public/art/`, bản đồ 8 khu vực phân 4 tầng kèm mã màu nhận diện, và máy giả lập ST7789 `240×135` với hàng đợi Outbox offline bền qua `localStorage`.
+- **Kiểm thử Phase 1 (`server/tests/`):** `15/15` test PASS trên 3 file (`engine.test.ts`, `api.test.ts`, `phase1-product.test.ts`), gồm vòng đời chơi thật từ thế giới mới đến mở khóa & hoàn thành Tầng 4 (`research_lab`) không dùng đồ bơm sẵn, restart DB trên đĩa, modifier nghề nghiệp, Outbox offline/replay/stale, và ưu tiên `CRISIS_PENDING`.
+- **Bước kế tiếp:** Tích hợp `GameApp` lên phần cứng ESP32-S3 thật (`especc`) hoặc lập kế hoạch triển khai Phase 2 (Combat, 3 hệ đe dọa, RSS/LLM & Blind Vault).
 
 ---
 
@@ -27,7 +26,7 @@ Game sinh tồn hậu tận thế **RTS bất đồng bộ chơi đơn (Solo)**,
 
 ```text
 Realchill/
-├── content/world/           # 9 file YAML cấu hình thế giới tĩnh (Phase 1)
+├── content/world/           # 10 file YAML cấu hình thế giới tĩnh (Phase 1)
 │   ├── backgrounds.yaml     # Nghề nghiệp Scavenger & danh sách tên ứng viên
 │   ├── bootstrap.yaml       # Tài nguyên, công trình, khu vực & đồ khởi đầu
 │   ├── buildings.yaml       # 5 công trình (Lv1–Lv4) & chi phí nâng cấp
@@ -36,6 +35,7 @@ Realchill/
 │   ├── items.yaml           # Vật phẩm tiêu hao, nguyên liệu & giấy phép tầng
 │   ├── recipes.yaml         # Công thức chế tạo & phí sửa tại bàn
 │   ├── resources.yaml       # Sàn ngủ đông, tiêu hao/ngày & nhịp hồi phục
+│   ├── story_tapes.yaml     # 4 hồ sơ băng ghi âm thực địa cố định
 │   └── zones.yaml           # 8 khu vực thực địa (Tầng 1–4) & bảng loot
 ├── docs/                    # Đặc tả kiến trúc chính thức & lưu trữ
 │   ├── 01-world-design.md

@@ -73,4 +73,4 @@ items:
   story_tape:
     name: "Băng ghi âm cũ"
     category: special
-    usable: false
+    usable: true
