@@ -70,7 +70,7 @@ export function registerAdminRoutes(
         resetExisting: Boolean(existing),
       })
     );
-    return { ok: true, ...res };
+    return { ok: true, ...res, world_id: res.protocolWorldId };
   });
 
   app.patch('/api/v1/admin/settings', { preHandler: ownerGuard }, async (req, reply) => {

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCoreWorldState } from '../src/api/state-view.js';
 import { advanceWorldTo } from '../src/clock/catchup.js';
 import { loadGameConfig } from '../src/config/yaml-loader.js';
-import { openDatabase, withTx } from '../src/db/client.js';
+import { openDatabase, runMigrations, withTx } from '../src/db/client.js';
 import { bootstrapWorld } from '../src/engine/bootstrap.js';
 import { useItem } from '../src/engine/craft.js';
 import { addInventoryItem } from '../src/engine/expedition.js';
@@ -54,15 +54,17 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
         .run(now);
       p1Db.close();
 
-      // 2. Mở lại qua openDatabase() -> tự chạy 003_phase2.sql
-      const upgradedDb = openDatabase(dbPath);
+      // 2. Mở raw connection để test nâng migration; không bật WAL trong fixture temp.
+      const upgradedDb = new DatabaseSync(dbPath);
+      upgradedDb.exec('PRAGMA foreign_keys = ON;');
+      runMigrations(upgradedDb);
       try {
         const applied = (
           upgradedDb.prepare('SELECT filename FROM schema_migrations ORDER BY filename').all() as Array<{
             filename: string;
           }>
         ).map((r) => r.filename);
-        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql']);
+        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql', '005_esp_sync_protocol.sql']);
 
         const radio = upgradedDb
           .prepare("SELECT level, status, condition FROM buildings WHERE world_id = 'default' AND building_id = 'radio_station'")
@@ -111,7 +113,12 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
         upgradedDb.close();
       }
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      // Windows SQLite may briefly retain a file handle after close; this is a temp fixture only.
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch {
+        // The OS reclaims this test-only temp directory after the process releases handles.
+      }
     }
   });
 
@@ -130,7 +137,7 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
             filename: string;
           }>
         ).map((r) => r.filename);
-        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql']);
+        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql', '005_esp_sync_protocol.sql']);
 
         const state = buildCoreWorldState(db, config, 'default', now);
         expect(state.buildings).toHaveLength(5);

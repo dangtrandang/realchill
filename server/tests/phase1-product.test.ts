@@ -587,7 +587,8 @@ describe('Realchill Phase 1 Product Completion & E2E Scenarios', () => {
           headers: { authorization: `Bearer ${deviceToken}` },
         });
         expect(espState.statusCode).toBe(200);
-        expect(espState.json().rev).toBe(revBeforeClose);
+        expect(espState.json().protocol_version).toBe(1);
+        expect(espState.json().state.rev).toBe(revBeforeClose);
 
         const login2 = await app2.inject({
           method: 'POST',
@@ -684,29 +685,46 @@ describe('Realchill Phase 1 Product Completion & E2E Scenarios', () => {
       });
       saveOutbox(storage, batch);
 
+      const espState = await app.inject({
+        method: 'GET', url: '/api/v1/esp/state',
+        headers: { authorization: `Bearer ${env.bootstrapDeviceToken}` },
+      });
+      const protocolWorldId = espState.json().world_id as string;
+      const v1Batch = batch.map((cmd) => ({
+        command_id: cmd.idempotency_key,
+        client_seq: cmd.client_seq,
+        command_type: cmd.command_type,
+        payload: cmd.payload,
+      }));
       const syncOut = await syncOutbox(loadOutbox(storage), async (cmds) => {
         const res = await app.inject({
           method: 'POST',
           url: '/api/v1/esp/sync',
-          headers: { authorization: `Bearer ${env.bootstrapDeviceToken}` },
-          payload: { device_id: 'esp-sim-01', commands: cmds },
+          headers: { authorization: `Bearer ${env.bootstrapDeviceToken}`, 'x-device-id': 'esp-sim-01' },
+          payload: {
+            protocol_version: 1, world_id: protocolWorldId, device_id: 'esp-sim-01',
+            commands: cmds.map((cmd) => ({
+              command_id: cmd.idempotency_key, client_seq: cmd.client_seq,
+              command_type: cmd.command_type, payload: cmd.payload,
+            })),
+          },
         });
         expect(res.statusCode).toBe(200);
         return res.json();
       });
       saveOutbox(storage, syncOut.remaining);
       expect(loadOutbox(storage)).toHaveLength(0);
-      expect(syncOut.result.applied).toBe(1);
-      expect(syncOut.result.skipped).toBe(1);
-      expect(syncOut.result.results[0].status).toBe('APPLIED');
-      expect(syncOut.result.results[1].status).toBe('SKIPPED_STALE');
+      expect(syncOut.result.results.map((result: { status: string }) => result.status)).toEqual(['accepted', 'rejected']);
 
       // Gửi lại đúng batch đó (replay) -> idempotency giữ nguyên nước không cộng 2 lần
       const replay = await app.inject({
         method: 'POST',
         url: '/api/v1/esp/sync',
-        headers: { authorization: `Bearer ${env.bootstrapDeviceToken}` },
-        payload: { device_id: 'esp-sim-01', commands: batch },
+        headers: { authorization: `Bearer ${env.bootstrapDeviceToken}`, 'x-device-id': 'esp-sim-01' },
+        payload: {
+          protocol_version: 1, world_id: protocolWorldId, device_id: 'esp-sim-01',
+          commands: v1Batch,
+        },
       });
       expect(replay.statusCode).toBe(200);
       const waterAfter = (

@@ -19,6 +19,8 @@ export interface RadioBulletinPayload {
 }
 
 export interface EspStatePayload {
+  world_id: string;
+  revision: number;
   rev: number;
   sync_hm: string;
   alert_priority: 'CRISIS' | 'EVENT' | 'CLAIM' | 'RECRUIT' | 'NONE';
@@ -432,8 +434,8 @@ export function buildEspState(
   hapticOverride?: EspStatePayload['haptic']
 ): EspStatePayload {
   const world = db
-    .prepare('SELECT state_rev, is_hibernating, god_mode FROM worlds WHERE id = ?')
-    .get(worldId) as { state_rev: number; is_hibernating: number; god_mode: number };
+    .prepare('SELECT protocol_world_id, state_rev, is_hibernating, god_mode FROM worlds WHERE id = ?')
+    .get(worldId) as { protocol_world_id: string; state_rev: number; is_hibernating: number; god_mode: number };
 
   const res = db
     .prepare('SELECT water, food, power, defense FROM base_resources WHERE world_id = ?')
@@ -571,6 +573,8 @@ export function buildEspState(
   }
 
   const payload: EspStatePayload = {
+    world_id: world.protocol_world_id,
+    revision: world.state_rev,
     rev: world.state_rev,
     sync_hm: formatLocalHm(nowUtcMs),
     alert_priority: alertPriority,

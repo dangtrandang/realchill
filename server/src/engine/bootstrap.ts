@@ -12,24 +12,49 @@ export function bootstrapWorld(
   config: GameConfig,
   options: {
     worldId?: string;
+    protocolWorldId?: string;
     worldSeed?: string;
     nowUtcMs?: number;
     resetExisting?: boolean;
   } = {}
-): { worldId: string; worldSeed: string } {
+): { worldId: string; protocolWorldId: string; worldSeed: string } {
   const worldId = options.worldId ?? 'default';
   const nowUtcMs = options.nowUtcMs ?? Date.now();
   const worldSeed =
     options.worldSeed?.trim() || config.bootstrap.world_seed || crypto.randomUUID();
+  let protocolWorldId = options.protocolWorldId ?? crypto.randomUUID();
+  let preservedTokens: Array<{
+    id: string; device_id: string; device_type: string; label: string; token_hash: string;
+    created_at_utc_ms: number; last_used_at_utc_ms: number | null; revoked_at_utc_ms: number | null;
+  }> = [];
+  let preservedWebSessions: Array<{
+    session_id_hash: string; created_at_utc_ms: number; expires_at_utc_ms: number;
+    revoked_at_utc_ms: number | null; user_agent: string | null;
+  }> = [];
+
+  const hasProtocolWorldId = (db.prepare('PRAGMA table_info(worlds)').all() as Array<{ name: string }>).some(
+    (column) => column.name === 'protocol_world_id'
+  );
+  if (!hasProtocolWorldId) protocolWorldId = 'default';
 
   if (options.resetExisting) {
+    const existing = hasProtocolWorldId
+      ? db.prepare('SELECT protocol_world_id FROM worlds WHERE id = ?').get(worldId) as { protocol_world_id: string } | undefined
+      : undefined;
+    if (existing) {
+      protocolWorldId = options.protocolWorldId ?? crypto.randomUUID();
+      preservedTokens = db.prepare('SELECT * FROM device_tokens WHERE world_id = ?').all(worldId) as typeof preservedTokens;
+      preservedWebSessions = db.prepare('SELECT * FROM web_sessions WHERE world_id = ?').all(worldId) as typeof preservedWebSessions;
+    }
     db.prepare('DELETE FROM worlds WHERE id = ?').run(worldId);
   } else {
-    const existing = db.prepare('SELECT world_seed FROM worlds WHERE id = ?').get(worldId) as
-      | { world_seed: string }
+    const existing = db.prepare(hasProtocolWorldId
+      ? 'SELECT world_seed, protocol_world_id FROM worlds WHERE id = ?'
+      : 'SELECT world_seed FROM worlds WHERE id = ?').get(worldId) as
+      | { world_seed: string; protocol_world_id?: string }
       | undefined;
     if (existing) {
-      return { worldId, worldSeed: existing.world_seed };
+      return { worldId, protocolWorldId: existing.protocol_world_id ?? 'default', worldSeed: existing.world_seed };
     }
   }
 
@@ -39,12 +64,41 @@ export function bootstrapWorld(
     config.resources.heartbeat_minute_local
   );
 
-  db.prepare(`
-    INSERT INTO worlds (
-      id, world_seed, state_rev, created_at_utc_ms, last_advanced_at_utc_ms,
-      last_heartbeat_day, time_scale, waiting_order_timeout_hours, is_hibernating, config_version
-    ) VALUES (?, ?, 1, ?, ?, ?, 1.0, 36, 0, '1.0')
-  `).run(worldId, worldSeed, nowUtcMs, nowUtcMs, heartbeatDay);
+  if (hasProtocolWorldId) {
+    db.prepare(`
+      INSERT INTO worlds (
+        id, world_seed, state_rev, created_at_utc_ms, last_advanced_at_utc_ms,
+        last_heartbeat_day, time_scale, waiting_order_timeout_hours, is_hibernating, config_version,
+        protocol_world_id
+      ) VALUES (?, ?, 1, ?, ?, ?, 1.0, 36, 0, '1.0', ?)
+    `).run(worldId, worldSeed, nowUtcMs, nowUtcMs, heartbeatDay, protocolWorldId);
+  } else {
+    db.prepare(`
+      INSERT INTO worlds (
+        id, world_seed, state_rev, created_at_utc_ms, last_advanced_at_utc_ms,
+        last_heartbeat_day, time_scale, waiting_order_timeout_hours, is_hibernating, config_version
+      ) VALUES (?, ?, 1, ?, ?, ?, 1.0, 36, 0, '1.0')
+    `).run(worldId, worldSeed, nowUtcMs, nowUtcMs, heartbeatDay);
+  }
+
+  const restoreToken = db.prepare(`
+    INSERT INTO device_tokens (id, world_id, device_id, device_type, label, token_hash,
+      created_at_utc_ms, last_used_at_utc_ms, revoked_at_utc_ms)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const token of preservedTokens) {
+    restoreToken.run(token.id, worldId, token.device_id, token.device_type, token.label,
+      token.token_hash, token.created_at_utc_ms, token.last_used_at_utc_ms, token.revoked_at_utc_ms);
+  }
+  const restoreSession = db.prepare(`
+    INSERT INTO web_sessions (session_id_hash, world_id, created_at_utc_ms, expires_at_utc_ms,
+      revoked_at_utc_ms, user_agent)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  for (const session of preservedWebSessions) {
+    restoreSession.run(session.session_id_hash, worldId, session.created_at_utc_ms,
+      session.expires_at_utc_ms, session.revoked_at_utc_ms, session.user_agent);
+  }
 
   const r = config.bootstrap.resources;
   db.prepare(`
@@ -123,5 +177,5 @@ export function bootstrapWorld(
     occurredAtUtcMs: nowUtcMs,
   });
 
-  return { worldId, worldSeed };
+  return { worldId, protocolWorldId, worldSeed };
 }

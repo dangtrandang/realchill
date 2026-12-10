@@ -83,3 +83,25 @@ export const BatchCommandsSchema = z.object({
   device_id: z.string().min(1).max(100).optional(),
   commands: z.array(CommandInputSchema).min(1).max(25),
 });
+
+export const EspSyncRequestSchema = z.object({
+  protocol_version: z.literal(1),
+  world_id: z.string().min(1).max(160),
+  device_id: z.string().min(1).max(100).optional(),
+  commands: z.array(z.object({
+    command_id: z.string().min(1).max(160),
+    client_seq: z.number().int().nonnegative().optional(),
+    command_type: z.string().min(1),
+    payload: z.record(z.string(), z.unknown()),
+  }).passthrough()).min(1).max(25),
+}).superRefine((request, ctx) => {
+  const ids = new Set<string>();
+  request.commands.forEach((command, index) => {
+    if (ids.has(command.command_id)) {
+      ctx.addIssue({ code: 'custom', path: ['commands', index, 'command_id'], message: 'command_id must be unique within a batch' });
+    }
+    ids.add(command.command_id);
+  });
+});
+
+export type EspSyncRequest = z.infer<typeof EspSyncRequestSchema>;

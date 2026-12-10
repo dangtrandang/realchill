@@ -203,6 +203,17 @@ function runOneInCurrentTx(
   }
 }
 
+export function executeOneCommandInCurrentTx(
+  db: DatabaseSync,
+  config: GameConfig,
+  worldId: string,
+  cmd: CommandInput,
+  ctx: DeviceContext,
+  nowUtcMs: number
+): CommandExecutionResult {
+  return runOneInCurrentTx(db, config, worldId, cmd, ctx, nowUtcMs, true);
+}
+
 export function upsertDeviceSession(
   db: DatabaseSync,
   worldId: string,
