@@ -9,7 +9,11 @@ import {
   computeGearBonuses,
   rollAndInsertGear,
 } from './gear.js';
-import { appendLedger, getNextLedgerSeq, truncateSummary } from './ledger.js';
+import { appendLedger, truncateSummary } from './ledger.js';
+import { addThreatExposure } from './threat-crisis.js';
+import { getHeartbeatDayKey } from '../clock/game-clock.js';
+import { discoverBlindVault } from './blind-vault.js';
+import { rememberNpcContact, tradeWithNpc } from './npc.js';
 
 export interface ScavengerRow {
   id: string;
@@ -62,11 +66,12 @@ export interface ExpeditionRow {
 
 export interface PendingEventPayload {
   id: string;
-  kind: 'ENCOUNTER' | 'CORPSE_BEACON';
+  kind: 'ENCOUNTER' | 'CORPSE_BEACON' | 'BLIND_VAULT' | 'EXTERNAL_NPC';
   title: string;
   pages: string[];
-  choices: Array<{ id: string; label: string }>;
+  choices: Array<{ id: string; label: string; outcome?: unknown }>;
   beacon_id?: string;
+  vault_entry_id?: string;
 }
 
 export interface StagedLoot {
@@ -129,12 +134,22 @@ export function consumeInventoryItem(
   }
 }
 
-export function getActiveScavenger(db: DatabaseSync, worldId: string): ScavengerRow | undefined {
+export function getActiveScavenger(
+  db: DatabaseSync,
+  worldId: string,
+  scavengerId?: string
+): ScavengerRow | undefined {
+  if (scavengerId) {
+    return db
+      .prepare(`SELECT * FROM scavengers WHERE world_id = ? AND id = ? AND status = 'IDLE'`)
+      .get(worldId, scavengerId) as unknown as ScavengerRow | undefined;
+  }
   return db
     .prepare(
       `SELECT * FROM scavengers
        WHERE world_id = ? AND status IN ('IDLE', 'ON_EXPEDITION')
-       ORDER BY generation_no DESC LIMIT 1`
+       ORDER BY CASE WHEN status = 'ON_EXPEDITION' THEN 0 ELSE 1 END,
+                generation_no DESC, recruited_at_utc_ms DESC, id DESC LIMIT 1`
     )
     .get(worldId) as unknown as ScavengerRow | undefined;
 }
@@ -154,7 +169,8 @@ export function dispatchExpedition(
   config: GameConfig,
   worldId: string,
   zoneId: string,
-  nowUtcMs: number
+  nowUtcMs: number,
+  scavengerId?: string
 ): ExpeditionRow {
   const zone = config.zones[zoneId];
   if (!zone) {
@@ -166,7 +182,7 @@ export function dispatchExpedition(
     throw new DomainError('ERR_SCAVENGER_BUSY', 'Scavenger đang có chuyến đi chưa hoàn tất.');
   }
 
-  const scav = getActiveScavenger(db, worldId);
+  const scav = getActiveScavenger(db, worldId, scavengerId);
   if (!scav) {
     throw new DomainError('ERR_SCAVENGER_DEAD', 'Cần tuyển Scavenger mới trước khi xuất phát.');
   }
@@ -264,8 +280,9 @@ export function dispatchExpedition(
   const returnSec = Math.max(1, scaledDuration - travelOutSec - exploreSec);
   const totalSec = travelOutSec + exploreSec + returnSec;
 
-  const nextSeq = getNextLedgerSeq(db);
-  const seed = `${world.world_seed}:exp:${scav.id}:${zoneId}:${nextSeq}`;
+  // Keep expedition randomness isolated from unrelated ledger entries (e.g. Phase 2 weather/threat logs).
+  const expNo = (db.prepare('SELECT COUNT(*) AS n FROM expeditions WHERE world_id = ?').get(worldId) as { n: number }).n + 1;
+  const seed = `${world.world_seed}:exp:${scav.id}:${zoneId}:${expNo}`;
   const expId = `exp_${crypto.createHash('sha256').update(`${seed}:${nowUtcMs}`).digest('hex').slice(0, 14)}`;
 
   const expRow: ExpeditionRow = {
@@ -311,6 +328,9 @@ export function dispatchExpedition(
     expRow.started_at_utc_ms,
     expRow.phase_started_at_utc_ms
   );
+
+  db.prepare(`UPDATE scavengers SET status = 'ON_EXPEDITION' WHERE id = ? AND world_id = ? AND status = 'IDLE'`)
+    .run(scav.id, worldId);
 
   appendLedger(db, {
     worldId,
@@ -444,13 +464,16 @@ function handleScavengerDeath(
   const names = rng.pickUnique(config.candidateNames, 3);
   const nextGen = scav.generation_no + 1;
 
+  const existingCandidateCount = (db
+    .prepare("SELECT COUNT(*) AS n FROM scavengers WHERE world_id = ? AND status = 'CANDIDATE'")
+    .get(worldId) as { n: number }).n;
   const insertCand = db.prepare(`
     INSERT INTO scavengers (
       id, world_id, generation_no, name, background_id, status,
       hp, stamina, radiation, morale
     ) VALUES (?, ?, ?, ?, ?, 'CANDIDATE', 100, 100, 0, 75)
   `);
-  for (let i = 0; i < 3; i++) {
+  for (let i = existingCandidateCount; i < 3; i++) {
     const bgId = bgIds[i] ?? 'electrician';
     const name = names[i] ?? `Tân binh ${i + 1}`;
     const candId = `scav_${crypto.createHash('sha256').update(`${seed}:cand:${i}:${nowUtcMs}`).digest('hex').slice(0, 12)}`;
@@ -541,13 +564,24 @@ export function advanceExpeditionBoundary(
       );
       if (matching.length > 0) {
         const enc = rng.pickOne(matching);
-        pendingEvent = {
-          id: enc.id,
-          kind: 'ENCOUNTER',
-          title: enc.title,
-          pages: enc.pages,
-          choices: enc.choices.map((c) => ({ id: c.id, label: c.label })),
-        };
+        pendingEvent = { id: enc.id, kind: 'ENCOUNTER', title: enc.title, pages: enc.pages, choices: enc.choices.map((c) => ({ id: c.id, label: c.label })) };
+      }
+      if (pendingEvent) {
+        const npcRow = db.prepare('SELECT npc_id FROM external_npcs WHERE world_id = ? AND current_zone_id = ? ORDER BY npc_id LIMIT 1').get(worldId, exp.zone_id) as { npc_id: string } | undefined;
+        if (npcRow && new DeterministicRng(`${exp.seed}:npc-contact`).nextFloat() < 0.25) {
+          const npcConfig = config.phase2.externalNpcs[npcRow.npc_id as keyof typeof config.phase2.externalNpcs];
+          if (npcConfig) pendingEvent = { id: `npc_${npcRow.npc_id}`, kind: 'EXTERNAL_NPC', title: `Gặp ${npcConfig.name}`, pages: [`${npcConfig.role} đang có mặt tại khu vực. Quan hệ với Trạm 09 sẽ được ghi nhớ.`], choices: [{ id: 'trade', label: 'Mở giao dịch' }, { id: 'friendly', label: 'Chào hỏi thân thiện' }, { id: 'leave', label: 'Rời đi' }] };
+        }
+      }
+    }
+    if (!activeBeacon && !pendingEvent) {
+      const worldRow = db.prepare('SELECT world_seed FROM worlds WHERE id = ?').get(worldId) as { world_seed: string };
+      const radio = db.prepare("SELECT level FROM buildings WHERE world_id = ? AND building_id = 'radio_station'").get(worldId) as { level: number };
+      const baseChance = 0.08 + Math.max(0, radio.level - 1) * 0.05;
+      const vaultChance = Math.min(0.25, baseChance);
+      if (new DeterministicRng(`${exp.seed}:blind-vault-roll`).nextFloat() < vaultChance) {
+        const payload = discoverBlindVault(db, worldId, exp.id, zone.tier, boundaryUtcMs, new Set(Object.keys(config.items))) as PendingEventPayload | null;
+        if (payload) pendingEvent = payload;
       }
     }
 
@@ -760,7 +794,39 @@ export function replyExpeditionEvent(
   const gearRarities = [...baseLoot.gearRarities];
   let reclaimBeaconId: string | undefined;
 
-  if (pending.kind === 'CORPSE_BEACON') {
+    if (pending.kind === 'EXTERNAL_NPC') {
+      const npcId = pending.id.replace(/^npc_/, '');
+      if (choiceId === 'trade') {
+        const npc = config.phase2.externalNpcs[npcId as keyof typeof config.phase2.externalNpcs]!;
+        const choices = npc.trade_offers.map((offer) => ({ id: offer.id, label: offer.label }));
+        pending.choices = choices.length ? [...choices, { id: 'leave', label: 'Rời cuộc gặp' }] : [{ id: 'leave', label: 'Rời cuộc gặp' }];
+        pending.pages = [`${npc.name} · Quan hệ: ${((db.prepare('SELECT trust_score FROM external_npcs WHERE world_id = ? AND npc_id = ?').get(worldId, npcId) as { trust_score: number } | undefined)?.trust_score ?? 0)}. Chọn một giao dịch để thực hiện.`];
+        db.prepare('UPDATE expeditions SET pending_event_json = ? WHERE id = ?').run(JSON.stringify(pending), exp.id);
+        return db.prepare('SELECT * FROM expeditions WHERE id = ?').get(exp.id) as unknown as ExpeditionRow;
+      }
+      const npc = config.phase2.externalNpcs[npcId as keyof typeof config.phase2.externalNpcs]!;
+      const tradeOffer = npc.trade_offers.find((offer) => offer.id === choiceId);
+      if (tradeOffer) {
+        tradeWithNpc(db, config, worldId, npcId, tradeOffer.id, nowUtcMs);
+        summaryText = `Đã hoàn tất: ${tradeOffer.label}`;
+      } else {
+        rememberNpcContact(db, worldId, npcId, choiceId, nowUtcMs);
+        summaryText = choiceId === 'friendly' ? 'Đã trao đổi thân thiện với người sống sót.' : 'Đã rời cuộc gặp an toàn.';
+      }
+      appendLedger(db, { worldId, eventType: 'NPC_ENCOUNTER_RESOLVED', actorType: 'SCAVENGER', actorId: scav.id, location: exp.zone_id, seed: exp.seed, facts: { npc_id: npcId, choice_id: choiceId }, summaryShort: `Đã gặp ${npc.name}; ${summaryText}.`, occurredAtUtcMs: nowUtcMs });
+    } else if (pending.kind === 'BLIND_VAULT') {
+    const vault = pending as unknown as { vault_entry_id?: string; choices: Array<{ id: string; label: string; outcome?: { hp_delta: number; radiation_delta: number; morale_delta: number; items: Record<string, number>; gear_bonus_rarity?: Rarity; summary: string } }> };
+    const chosen = vault.choices.find((choice) => choice.id === choiceId);
+    if (!chosen?.outcome || !vault.vault_entry_id) throw new DomainError('ERR_INVALID_PAYLOAD', 'Dữ liệu Blind Vault không hợp lệ.', 400);
+    hpDelta = chosen.outcome.hp_delta;
+    radDelta = chosen.outcome.radiation_delta;
+    moraleDelta = chosen.outcome.morale_delta;
+    summaryText = chosen.outcome.summary;
+    for (const [itemId, qty] of Object.entries(chosen.outcome.items)) items[itemId] = (items[itemId] ?? 0) + qty;
+    if (chosen.outcome.gear_bonus_rarity) gearRarities.push(chosen.outcome.gear_bonus_rarity);
+    db.prepare("UPDATE blind_vault_entries SET status = 'CLAIMED', resolved_at_utc_ms = ? WHERE id = ? AND status = 'DISCOVERED'").run(nowUtcMs, vault.vault_entry_id);
+    appendLedger(db, { worldId, eventType: 'BLIND_VAULT_RESOLVED', actorType: 'SCAVENGER', actorId: scav.id, location: exp.zone_id, seed: exp.seed, facts: { vault_entry_id: vault.vault_entry_id, choice_id: choiceId }, summaryShort: `Blind Vault: ${summaryText}`, occurredAtUtcMs: nowUtcMs });
+  } else if (pending.kind === 'CORPSE_BEACON') {
     if (choiceId === 'reclaim' && pending.beacon_id) {
       reclaimBeaconId = pending.beacon_id;
       moraleDelta = -5;
@@ -974,6 +1040,9 @@ export function claimExpedition(
     ),
     occurredAtUtcMs: nowUtcMs,
   });
+
+  const world = db.prepare('SELECT time_scale FROM worlds WHERE id = ?').get(worldId) as { time_scale: number };
+  addThreatExposure(db, config, worldId, exp.zone_id, getHeartbeatDayKey(nowUtcMs, config.resources.heartbeat_hour_local, config.resources.heartbeat_minute_local), nowUtcMs, world.time_scale);
 
   return { grantedItems, grantedGearIds, reclaimedGearIds };
 }

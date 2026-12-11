@@ -1,6 +1,8 @@
 # 01 — Kịch bản Thế giới & Luật chơi: **Tần Số Cuối — Trạm 09 (`Realchill`)** *(Bản hợp nhất v2.1 — Đã chốt Nhóm A, sẵn sàng cho `02-server-spec.md`)*
 
-> **Mục tiêu tài liệu:** Hợp nhất toàn bộ tầm nhìn thế giới, luật sinh tồn, vòng lặp RTS bất đồng bộ, 3 hệ đe dọa, hệ thống xã hội – tư pháp và các nguyên tắc kỹ thuật làm nguồn chuẩn duy nhất trước khi thiết kế Server (`02-server-spec.md`), Web (`03-web-admin-spec.md`) và Firmware ESP32 (`04-esp32-client-spec.md`).
+> **Trạng thái / thẩm quyền:** Tài liệu thiết kế và tầm nhìn, không phải mô tả gameplay đang live hoặc API/runtime contract. Những luật, thông số và roadmap ở đây có thể chưa được triển khai hoặc đã khác code hiện tại. Backend/API hiện hành được mô tả tại [VPS_SOURCE_OF_TRUTH.md](VPS_SOURCE_OF_TRUTH.md); trước mỗi firmware build dùng [ESP32_FIRMWARE_BUILD_PROCEDURE.md](ESP32_FIRMWARE_BUILD_PROCEDURE.md).
+>
+> **Mục tiêu tài liệu:** Lưu giữ tầm nhìn thế giới, luật sinh tồn dự kiến, vòng lặp RTS bất đồng bộ, hệ đe dọa, xã hội – tư pháp và các nguyên tắc thiết kế. Các nhãn thống nhất trong tài liệu này không tự xác nhận triển khai/runtime.
 >
 > **Bản tham khảo lưu trữ:** [archive/01-world-design-v1.md](archive/01-world-design-v1.md) · [archive/01-world-design-chatgpt.md](archive/01-world-design-chatgpt.md)
 

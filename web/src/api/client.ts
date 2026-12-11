@@ -109,6 +109,42 @@ export async function getLedger(beforeSeq?: number, limit = 30): Promise<{ items
   return apiRequest(`/api/v1/ledger?${params.toString()}`);
 }
 
+export async function adminGetRssSettings(): Promise<{ enabled: boolean; feeds: string[] }> {
+  return apiRequest('/api/v1/admin/rss');
+}
+
+export async function adminGetBlindVaultStats(): Promise<{ stats: Array<{ kind: string; status: string; count: number }> }> {
+  return apiRequest('/api/v1/admin/blind-vault/stats');
+}
+
+export async function adminGenerateBlindVault(tier: number): Promise<{ ok: boolean; tier: number }> {
+  return apiRequest('/api/v1/admin/blind-vault/generate', { method: 'POST', body: JSON.stringify({ tier }) });
+}
+
+export async function adminGetLlmSettings(): Promise<{ enabled: boolean; base_url: string; model: string; api_key_configured: boolean }> {
+  return apiRequest('/api/v1/admin/llm');
+}
+
+export async function adminFetchLlmModels(body: { base_url?: string; api_key?: string }): Promise<{ models: string[] }> {
+  return apiRequest('/api/v1/admin/llm/models', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export async function adminTestLlm(body: { base_url?: string; api_key?: string; model?: string }): Promise<{ ok: boolean; message: string }> {
+  return apiRequest('/api/v1/admin/llm/test', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export async function adminUpdateLlm(body: { enabled: boolean; base_url: string; model: string; api_key?: string }): Promise<void> {
+  await apiRequest('/api/v1/admin/llm', { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export async function adminUpdateRssSettings(body: { enabled: boolean; feeds: string[] }): Promise<void> {
+  await apiRequest('/api/v1/admin/rss', { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export async function adminRefreshWeather(): Promise<{ ok: boolean; day_key: string; assigned: boolean; weather_code: string; source: string; headlines: string[] }> {
+  return apiRequest('/api/v1/admin/weather/refresh', { method: 'POST', body: JSON.stringify({}) });
+}
+
 export async function adminUpdateSettings(body: {
   time_scale?: number;
   god_mode?: boolean;

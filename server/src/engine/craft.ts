@@ -442,11 +442,6 @@ export function recruitScavenger(
   candidateId: string,
   nowUtcMs: number
 ): void {
-  const existingActive = getActiveScavenger(db, worldId);
-  if (existingActive) {
-    throw new DomainError('ERR_STALE_COMMAND', 'Trạm 09 hiện vẫn đang có Scavenger hoạt động.');
-  }
-
   const cand = db
     .prepare("SELECT * FROM scavengers WHERE id = ? AND world_id = ? AND status = 'CANDIDATE'")
     .get(candidateId, worldId) as
@@ -474,10 +469,6 @@ export function recruitScavenger(
      SET status = 'IDLE', recruited_at_utc_ms = ?, weapon_gear_id = ?
      WHERE id = ?`
   ).run(nowUtcMs, starterWeapon.id, cand.id);
-
-  db.prepare(
-    "DELETE FROM scavengers WHERE world_id = ? AND status = 'CANDIDATE' AND id != ?"
-  ).run(worldId, cand.id);
 
   appendLedger(db, {
     worldId,

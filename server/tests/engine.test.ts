@@ -291,6 +291,27 @@ describe('Realchill Phase 1 Engine', () => {
     infinite.db.close();
   });
 
+  it('supports an independently recruited reserve and dispatches the selected roster member', () => {
+    const now = Date.UTC(2026, 11, 2, 1, 0, 0);
+    const db = openDatabase(':memory:');
+    try {
+      withTx(db, () => bootstrapWorld(db, config, { worldSeed: 'roster-select', nowUtcMs: now }));
+      const starter = getActiveScavenger(db, 'default')!;
+      const reserve = db.prepare("SELECT id FROM scavengers WHERE world_id = 'default' AND status = 'CANDIDATE'").get() as { id: string };
+      withTx(db, () => recruitScavenger(db, config, 'default', reserve.id, now + 1));
+      const idle = db.prepare("SELECT id FROM scavengers WHERE world_id = 'default' AND status = 'IDLE'").all() as Array<{ id: string }>;
+      expect(idle).toHaveLength(2);
+      expect(idle.map((row) => row.id)).toContain(starter.id);
+
+      const expedition = withTx(db, () => dispatchExpedition(db, config, 'default', 'old_tenement', now + 2, reserve.id));
+      expect(expedition.scavenger_id).toBe(reserve.id);
+      expect(getActiveScavenger(db, 'default')?.id).toBe(reserve.id);
+      expect(db.prepare("SELECT id FROM scavengers WHERE id = ? AND status = 'IDLE'").get(starter.id)).toBeTruthy();
+    } finally {
+      db.close();
+    }
+  });
+
   it('handles scavenger death, corpse_beacon creation, recruitment, and gear recovery', () => {
     const t0 = Date.UTC(2026, 11, 1, 1, 0, 0);
     const db = openDatabase(':memory:');

@@ -1,8 +1,10 @@
 # 03 — Phase 2 Technical Design v1.1 (`Realchill Server & Protocol`)
 
-> **Tài liệu nguồn:** [01-world-design.md](01-world-design.md) *(v2.1)* · [02-server-spec.md](02-server-spec.md) *(v1.1)* · **Trạng thái:** **Đã chốt 5 quyết định Phase 2 — Sẵn sàng triển khai Milestone M1** (nền tảng Phase 1 đạt `15/15` test PASS).
+> **Trạng thái / thẩm quyền:** Đây là tài liệu thiết kế Phase 2, không phải contract runtime. Migration/schema/config tồn tại không chứng minh gameplay tương ứng đang hoạt động; theo implementation snapshot [VPS_SOURCE_OF_TRUTH.md](VPS_SOURCE_OF_TRUTH.md), các hệ gameplay Phase 2 được nêu là dormant nếu chưa nối vào API/gameplay flow. M1 đã có nền tảng/schema; M2–M6 vẫn là thiết kế/backlog theo [phase2-todo.md](phase2-todo.md). Firmware/API phải theo VPS source of truth.
 >
-> **Phạm vi tài liệu này:** Đặc tả kỹ thuật chi tiết cho **7 hệ thống Phase 2** (`Threat Engine`, `Foreshadowing System`, `Crisis Queue`, `Combat Resolver`, `Weather Engine`, `External NPC`, `Blind Vault`) để triển khai theo Milestone M1 → M6 mà không phải sửa lại kiến trúc lõi. **Không mở sang Phase 3–4, không thay đổi luật bất biến của `Realchill`, không đổi UI thiết kế hiện tại.**
+> **Tài liệu nguồn thiết kế:** [01-world-design.md](01-world-design.md) · [02-server-spec.md](02-server-spec.md). Các trạng thái/test counts dưới đây là ghi nhận tài liệu/repo, không xác nhận production.
+>
+> **Phạm vi tài liệu này:** Đặc tả kỹ thuật cho 7 hệ Phase 2 (`Threat Engine`, `Foreshadowing System`, `Crisis Queue`, `Combat Resolver`, `Weather Engine`, `External NPC`, `Blind Vault`), cộng với mở rộng vòng sử dụng điện và roster Scavenger hiện có. Cư dân, chuyển role từ cư dân sang Scavenger, dân số/sức chứa và người tị nạn thuộc Giai đoạn 3. Không thay đổi luật `Realchill`; VPS là authority duy nhất, client chỉ hiển thị và gửi lệnh.
 
 ---
 
@@ -617,4 +619,38 @@ Bộ test Phase 2 (dự kiến `server/tests/phase2-*.test.ts`) phải giữ ngu
 * **2 điểm kế thừa được làm rõ từ `02-server-spec.md`:**
   1. Tên file migration Phase 2 là **`003_phase2.sql`** (thay cho ghi chú dự kiến `002_phase2.sql` cũ vì `002_decoded_tapes.sql` đã dùng ở Phase 1).
   2. Trạng thái hư hại công trình dùng cột riêng **`buildings.condition`** thay vì nhét `'DAMAGED'` vào `buildings.status`.
-* **Kết luận:** Không còn câu hỏi thiết kế mở nào cho Phase 2. Tài liệu **`v1.1` sẵn sàng triển khai Milestone M1**.
+* **Kết luận tại thời điểm v1.1:** Các quyết định trong phạm vi Phase 2 ban đầu đã được chốt để triển khai M1. Các đề xuất bổ sung ở mục 10.4 bên dưới là yêu cầu mở mới từ người chơi, **chưa được duyệt và không làm thay đổi phạm vi/luật Phase 2 hiện hành**.
+
+### 10.4. Thiết kế mở rộng & Phân kỳ: Điện năng, Roster Scavenger và Dân số
+
+> Mục này ghi nhận hướng mở rộng dựa trên review code thực tế; không thay thế 7 hệ Phase 2 và không tự coi schema/config là gameplay. Phân kỳ: **Phase 2** hoàn thiện đường dùng power và quản lý roster Scavenger hiện có; **Giai đoạn 3** xây mô hình cư dân chung, chuyển cư dân thành Scavenger và người sống sót xin trú. VPS vẫn là nơi duy nhất lưu state, kiểm tra luật, RNG và xử lý lệnh; Web/ESP32 chỉ đọc state và gửi command.
+
+#### A. Điện năng: biến power thành vòng lặp người chơi chủ động
+
+**Hiện trạng:** `base_resources.power` và `solar_grid` đã có; `applyDailyHeartbeat()` cộng điện mặt trời mỗi ngày, áp dụng tiêu hao và sàn ngủ đông. `battery_cell` cùng `electronic_parts` đã có trong vật phẩm/loot một số khu và encounter. Thiếu gameplay chuyển vật tư/pin thành power hoặc lựa chọn sử dụng điện có chủ đích; không được tạo item hoặc solar loop trùng lặp.
+
+**Thiết kế:** giữ `power` làm số dư điện duy nhất và `solar_grid` làm nguồn nền. Thêm thao tác chuyển `battery_cell` thành điện khả dụng ở trạm, bằng lệnh server-authoritative có preview số pin tiêu hao và power nhận được; chỉ nhận vật tư trong kho và cập nhật trong cùng transaction/idempotency flow. `electronic_parts` là vật liệu sửa/nâng cấp, không tự đổi thành điện. Chưa thêm máy phát nhiên liệu hoặc pin sạc lại: hai nguồn này chưa có thông số/công thức được duyệt và sẽ tạo thêm economy.
+
+**Đề xuất cân bằng cần Trạm trưởng duyệt trước khi bật converter:** `1 battery_cell → 6 power`, cấu hình trong `resources.yaml`. Căn cứ: `solar_grid Lv1` đang tạo `6 power/ngày`, còn daily drain là `8`; một cell tương đương một ngày sản lượng solar Lv1, bù 75% tổng tiêu hao 1 ngày hoặc 3 ngày phần thiếu ròng `2 power/ngày` khi chỉ có Solar Lv1. Quy đổi không vượt `power_max`; ở cap thì không cho tiêu pin (tránh mất giá trị). `electronic_parts` không thể đổi thẳng thành năng lượng vì là linh kiện, không nhiên liệu; giữ chúng cho sửa/nâng cấp solar và gear. Cách này tạo nguồn chủ động nhưng cell vẫn có cơ hội phí nâng cấp solar (Lv2 cần cell) nên người chơi phải chọn giữa điện tức thời và tiến triển. **Chưa triển khai giá trị 6 trong code cho tới khi được duyệt.**
+
+#### B. Nhiều Scavenger & chiêu mộ từ cư dân trong trạm
+
+**Hiện trạng:** bảng `scavengers`, lệnh `RECRUIT_SCAVENGER`, candidate generation sau khi chết và gear riêng đã có. Tuyển hiện chỉ cho phép khi không có Scavenger hoạt động, xóa candidate còn lại; dispatch tự chọn một active Scavenger mới nhất và chỉ có một expedition world-wide. Đây là lifecycle kế nhiệm, chưa phải roster điều phối.
+
+**Thiết kế Phase 2:** mở rộng chính `scavengers`/candidate lifecycle, không tạo bảng nhân vật thứ hai. Roster hiển thị tất cả Scavenger đã tuyển và candidate; cho phép tuyển candidate khi đã có người, giữ các candidate chưa chọn thay vì xóa, và chọn `scavenger_id` khi dispatch. Vẫn giới hạn một expedition đang chạy trên toàn thế giới để giữ nhịp loot/heartbeat và tránh cân bằng lại song song. Người ở nhà có thể được chọn phòng thủ theo luật Combat; gear, HP, stamina, radiation và lịch sử gắn với đúng ID. Candidate sau khi chết tiếp tục là đường kế nhiệm.
+
+**Giai đoạn 3:** dân thường có cùng identity/roster; command tuyển dân thường chuyển role của cùng nhân vật thành Scavenger sau quyết định/điều kiện gameplay. Chưa triển khai role conversion trong Phase 2 vì hiện chưa có cư dân, hồ sơ hay nhu cầu dân số; thêm một hệ ứng viên/cư dân riêng sẽ gây trùng lặp.
+
+**Quyết định:** Phase 2 mở nhiều nhân vật đã tuyển và chọn người đi, nhưng chưa cho phép nhiều expedition đồng thời (không có căn cứ cân bằng loot/tempo cho song song). Chuyển đổi dân thường thành Scavenger và recruitment từ cư dân thuộc Giai đoạn 3 cùng mô hình roster chung.
+
+#### C. Dân số Trạm 09 & người lang thang đến xin trú
+
+**Tách hai nhóm để tránh nhập nhằng:**
+- **Cư dân trong trạm (`station_population`):** người đang được nhận vào cộng đồng, có thể làm việc và tiêu thụ nhu yếu phẩm; gồm Scavenger đang nghỉ tại trạm nếu thiết kế chọn tính họ vào tổng dân.
+- **Người ngoài trạm (`wanderers` / người xin trú):** nhân vật/sự kiện chưa phải cư dân. Họ xuất hiện theo sự kiện có điều kiện, chờ quyết định của Trạm trưởng; không tự động chiếm chỗ, tiêu hao tài nguyên hay trở thành thành viên.
+
+**Vòng tiếp nhận đề xuất:** mỗi ngày hoặc sau mốc gameplay phù hợp, có xác suất có kiểm soát xuất hiện người lang thang (giảm/tăng theo tín hiệu radio, thời tiết, danh tiếng và sức chứa — các yếu tố cụ thể cần duyệt). Tạo sự kiện `WANDERER_ARRIVAL`/`WAITING_ORDER` với thông tin nhu cầu/kỹ năng và rủi ro đã biết; người chơi chọn nhận, từ chối, hoặc trao đổi/giúp đỡ một lần. Nhận người cần chỗ ở và mức dự trữ nước/lương thực tối thiểu; có thể giới hạn tiếp nhận để tránh tăng dân số mất kiểm soát. Không có quyết định tự động gây chết người khi offline.
+
+**Mô hình dân số khởi đầu nên đơn giản:** lưu số cư dân hiện có, sức chứa chỗ ở, số người khỏe/bị thương/mất tích và vai trò công việc; tính tiêu thụ nước/lương thực theo đầu người ở heartbeat nhưng có sàn bảo vệ `Realchill`, không để cư dân chết hoặc bị xóa khi offline. Khi thiếu chỗ/nhu yếu phẩm, hệ thống chuyển sang cảnh báo/quyết định chờ (hoặc ngừng nhận người), không tự trục xuất hay xử thua. Điện chỉ tiêu thụ theo công trình/thiết bị trước; chỉ thêm tiêu thụ điện đầu người nếu có lý do gameplay và được cân bằng rõ.
+
+**Phân kỳ khuyến nghị:** Phase 2 chỉ chừa điểm nối/API và ghi nhận nội dung cần thống nhất; đưa hồ sơ cư dân, tuyển Scavenger từ cư dân, người xin trú, sức chứa và tiêu thụ dân số thành một milestone xã hội riêng (Phase 3 hoặc Phase 2.x được duyệt). Trước khi triển khai phải chốt: dân số khởi đầu, roster Scavenger, trần dân số/sức chứa, tốc độ tiêu thụ, tần suất người lang thang, và các lựa chọn từ chối/tiếp nhận. Không tự coi các con số đề xuất ở `01-world-design.md` là gameplay đã chạy.

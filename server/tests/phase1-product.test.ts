@@ -281,12 +281,15 @@ describe('Realchill Phase 1 Product Completion & E2E Scenarios', () => {
       if (mid?.phase === 'WAITING_ORDER' && mid.pending_event_json) {
         const pending = JSON.parse(mid.pending_event_json) as {
           id: string;
+          kind?: string;
           choices: Array<{ id: string; label: string }>;
         };
         const curScav = getActiveScavenger(db, 'default');
-        // Nếu HP cao chọn phương án 0 (nhiều đồ hơn), thấp chọn phương án cuối an toàn hơn
-        const choice =
-          curScav && curScav.hp >= 45
+        // Phase 1 progression should not enter the new multi-step NPC trade submenu.
+        // Prefer the direct friendly response for NPC encounters; NPC trading is tested separately.
+        const choice = pending.kind === 'EXTERNAL_NPC'
+          ? pending.choices.find((item) => item.id === 'friendly') ?? pending.choices[pending.choices.length - 1]!
+          : curScav && curScav.hp >= 45
             ? pending.choices[0]!
             : pending.choices[pending.choices.length - 1]!;
         withTx(db, () =>

@@ -4,9 +4,9 @@ Status: documents the backend behavior and contract currently implemented in thi
 
 ## Authority and persistence
 
-SQLite (`node:sqlite`, WAL) is the persistent authority. Server-side engine modules validate and mutate gameplay; clients submit commands and must not submit replacement state. The schema is defined by `server/src/db/migrations/001_init.sql` through `005_esp_sync_protocol.sql`; migrations run automatically on application startup. Do not deploy against production without separately verifying its migration ledger and a verified backup.
+SQLite (`node:sqlite`, WAL) is the persistent authority. Server-side engine modules validate and mutate gameplay; clients submit commands and must not submit replacement state. The schema is defined by migrations `001` through `007` in `server/src/db/migrations`; migrations run automatically on application startup. Phase 2 additions `006` (roster reserve candidate) and `007` (LLM provider config) are additive. Back up the SQLite database before updating; do not reset world. This snapshot documents repository code only and does not certify production VPS state.
 
-World key `default` is the internal singleton. `worlds.protocol_world_id` is the opaque ESP identity and changes on explicit reset. Reset is owner-only and destructive to world rows; device tokens and web sessions are preserved by current bootstrap logic. Character state is held in `scavengers`; active character means latest-generation row in `IDLE` or `ON_EXPEDITION`. Death marks a row `DEAD`, creates a corpse beacon, moves equipped gear there, and creates three candidates. Recruiting one candidate creates starter gear and deletes the remaining candidates.
+World key `default` is the internal singleton. `worlds.protocol_world_id` is the opaque ESP identity and changes on explicit reset. Reset is owner-only and destructive to world rows; device tokens and web sessions are preserved by current bootstrap logic. Character state is held in `scavengers`; active characters are rows in `IDLE` or `ON_EXPEDITION`, and dispatch may identify the selected `IDLE` character. A fresh world has a deterministic reserve candidate; migration 006 adds one to existing worlds that have an active Scavenger but no candidate. Death marks the dispatched row `DEAD`, creates a corpse beacon, moves equipped gear there, and ensures a candidate pool. Recruiting a candidate adds starter gear without deleting other candidates.
 
 ## State and rules
 
@@ -19,7 +19,7 @@ Canonical game state is stored in relational tables, with content/rules in valid
 - `engine/gear.ts`: gear rolls, bonus aggregation and durability.
 - `api/state-view.ts`: core and ESP projections; it does not own game rules.
 
-ESP core payload fields: `world_id`, `revision`, legacy alias `rev`, `sync_hm`, `alert_priority`, `haptic`, `bulletin`, `base`, nullable `scav`, nullable `exp`, nullable `pending_event`, `inbox`, `inbox_truncated`, `actions`, and `cache` containing inventory `stacks` and `gear`. `scav`, `exp`, and `pending_event` may be null. Numeric state values are JSON numbers; booleans remain booleans; inventory is an item-id-to-quantity map. `inbox` is recent ledger display text only and `inbox_truncated` says older entries are omitted. Gear list is currently based on equipped gear; stash/history are available through `/api/v1/world/state` and `/api/v1/ledger`.
+`GET /api/v1/world/state` retains legacy `scavenger` and adds `scavengers[]` containing non-dead roster members (including candidates) for Web selection. It also returns Phase 2 projection fields when present: `weather`, `crises[]`, `threat_states[]`, `foreshadowing[]`, `external_npcs[]`, and `blind_vault_progress[]` (counts only). Active expedition pending events may include `BLIND_VAULT` and `EXTERNAL_NPC`; sealed Vault payloads are not part of stats/state projections. ESP `state.scav` remains the legacy single-character projection; no firmware change is required by this roster extension. `DISPATCH_EXPEDITION` accepts existing `zone_id` plus optional `scavenger_id`; omitted IDs retain legacy server selection.
 
 The ESP state builder must not silently trim core state. No fixed 3,584-byte cap is part of the API. Payload size remains dependent on the current world/config and requires measurement against the actual device buffer before firmware integration. Actions are UI affordances, not authorization; each command is validated again by the server.
 
@@ -55,9 +55,9 @@ Gameplay time advances lazily during state reads, command handling, and admin se
 }
 ```
 
-`device_id` in request schema is optional for compatibility and, if supplied, must equal the authenticated identity. Each batch has 1–25 unique command IDs. `client_seq` is optional and not the deduplication key. Supported command types and payloads are defined by `server/src/commands/command-types.ts`: `DISPATCH_EXPEDITION(zone_id)`, `CLAIM_EXPEDITION(expedition_id)`, `RECRUIT_SCAVENGER(candidate_id)`, `REPLY_EVENT(expedition_id,event_id,choice_id)`, `USE_ITEM(item_id)`, `EQUIP_GEAR(gear_id)`, `UNEQUIP_GEAR(slot)`, `REPAIR_GEAR(gear_id,method?)`, `CRAFT_ITEM(recipe_id)`, `UPGRADE_BUILDING(building_id)`, and `UNLOCK_ZONE(zone_id)`.
+`device_id` in request schema is optional for compatibility and, if supplied, must equal the authenticated identity. Each batch has 1–25 unique command IDs. `client_seq` is optional and not the deduplication key. Supported command types are defined by `server/src/commands/command-types.ts`: Phase 1 `DISPATCH_EXPEDITION(zone_id,scavenger_id?)`, `CLAIM_EXPEDITION(expedition_id)`, `RECRUIT_SCAVENGER(candidate_id)`, `REPLY_EVENT(expedition_id,event_id,choice_id)`, `USE_ITEM(item_id)`, `EQUIP_GEAR(gear_id)`, `UNEQUIP_GEAR(slot)`, `REPAIR_GEAR(gear_id,method?)`, `CRAFT_ITEM(recipe_id)`, `UPGRADE_BUILDING(building_id)`, `UNLOCK_ZONE(zone_id)`; plus experimental Phase 2 `MITIGATE_THREAT(threat_system)`, `RESOLVE_CRISIS(crisis_id,tactic)`, `FORTIFY_BASE`, `REPAIR_BUILDING(building_id)`, `NPC_TRADE(npc_id,offer_id)`.
 
-HTTP 200 response: `{ protocol_version, world_id, revision, results, state }`. Results identify each `command_id` and have `accepted` or `rejected`; rejections may include `reason` and `message`. State is the server projection after processing the batch.
+Supported commands include Phase 1 commands and the in-progress Phase 2 commands `MITIGATE_THREAT(threat_system)`, `RESOLVE_CRISIS(crisis_id,tactic)`, `FORTIFY_BASE`, `REPAIR_BUILDING(building_id)`, and `NPC_TRADE(npc_id,offer_id)`. Admin LLM routes are owner-only: `GET/PATCH /api/v1/admin/llm`, `POST /api/v1/admin/llm/models`, `POST /api/v1/admin/llm/test`; the API key is never returned and is encrypted at rest. Provider calls require HTTPS and a publicly resolved hostname; the server rejects non-public DNS results, pins the verified address, and rejects redirects. `GET /api/v1/esp/state` may include `pending_crisis` while an unresolved crisis exists. These Phase 2 paths are available for testing but are not a claim of milestone completion.
 
 ### Idempotency and retries
 
@@ -81,9 +81,9 @@ Domain failures use `DomainError` codes from engine and the global error handler
 
 ## Gameplay live vs dormant
 
-Live through current gameplay/API code: solo world, resources/buildings, scavenger lifecycle, expeditions and P1 encounters, inventory/items, gear, crafting, zone unlocks, story tapes, daily heartbeat/catch-up, god mode setting. Building condition has schema and affects production multiplier, but current normal gameplay path for causing condition changes is not established.
+Live through current gameplay/API code: solo world, resources/buildings, scavenger lifecycle and selectable roster, expeditions and P1 encounters, inventory/items, gear, crafting, zone unlocks, story tapes, heartbeat/catch-up, and god mode. The test build also wires part of Phase 2: weather deterministic/modifiers and RSS admin refresh; threat/crisis pressure and commands; crisis resolution/maintenance; External NPC encounters/trade; Blind Vault discovery/admin counters/generation; LLM provider settings; and corresponding partial Web views/actions. These Phase 2 flows remain experimental and require VPS gameplay testing; the full M2–M6 designs are not complete or accepted. New state fields include `weather`, `crises`, `threat_states`, `foreshadowing`, `external_npcs`, and `blind_vault_progress`; ESP adds `pending_crisis` while preserving the prior payload fields. Firmware was not changed.
 
-Dormant/not connected to registered gameplay/API command flow: Phase 2 weather, threat pressure/foreshadowing, NPC trade/trust, Blind Vault encounters, narration/LLM workflow, and Phase 2 combat resolution. Their schema/config/table presence does not make them active ESP game rules. No Phase 2 schema/config is removed by this spec.
+Not implemented: battery-cell-to-power conversion (awaiting balance approval), resident-based recruitment/population and outsider intake (Giai đoạn 3).
 
 ## Known contract gaps
 

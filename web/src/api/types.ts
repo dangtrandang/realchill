@@ -50,7 +50,7 @@ export interface ScavengerCandidate {
 
 export interface PendingEvent {
   id: string;
-  kind: 'ENCOUNTER' | 'CORPSE_BEACON';
+  kind: 'ENCOUNTER' | 'CORPSE_BEACON' | 'BLIND_VAULT' | 'EXTERNAL_NPC';
   title: string;
   pages: string[];
   choices: Array<{ id: string; label: string }>;
@@ -144,6 +144,15 @@ export interface CoreWorldState {
     updated_at_utc_ms: number;
   }>;
   scavenger: Scavenger | null;
+  scavengers: Scavenger[];
+  weather: {
+    day_key: string;
+    weather_code: string;
+    source: string;
+    esp_bulletin: string;
+    web_bulletin: string;
+    modifiers: Record<string, number>;
+  } | null;
   candidates: ScavengerCandidate[];
   active_expedition: ActiveExpedition | null;
   corpse_beacon: CorpseBeacon | null;
@@ -151,7 +160,11 @@ export interface CoreWorldState {
   permanent_unlocks: string[];
   inventory: Array<{ item_id: string; qty: number }>;
   gear: GearItem[];
-  crises: unknown[];
+  crises: Array<{ id: string; threat_system: string; severity: number; status: string; title: string; created_at_utc_ms: number; soft_deadline_utc_ms: number | null; tribute_surcharge_active: boolean }>;
+  threat_states: Array<{ threat_system: string; state: string; pressure: number; severity: number; prepared_mitigation_pct: number; updated_at_utc_ms: number }>;
+  foreshadowing: Array<{ id: string; threat_system: string; cause_chain_key: string; stage: number; title: string; detail: string; mitigated: number; occurred_at_utc_ms: number }>;
+  external_npcs: Array<{ npc_id: string; trust_score: number; attitude: string; current_zone_id: string; rotation_day_key: string; flags_json: string; memory_summary_json: string }>;
+  blind_vault_progress: Array<{ status: string; count: number }>;
   recent_ledger: LedgerItem[];
   decoded_tapes: DecodedTape[];
   radio_bulletin: RadioBulletin;
@@ -277,6 +290,15 @@ export interface EspStatePayload {
     title: string;
     pages: string[];
     choices: Array<{ id: string; label: string }>;
+  } | null;
+  pending_crisis: {
+    id: string;
+    threat_system: string;
+    severity: number;
+    title: string;
+    soft_deadline_utc_ms: number | null;
+    tribute_surcharge_active: boolean;
+    choices: Array<{ tactic: string; label: string }>;
   } | null;
   inbox: string[];
   actions: Array<{

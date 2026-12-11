@@ -93,7 +93,12 @@ export function applyDailyHeartbeat(
   worldId: string,
   heartbeatUtcMs: number,
   dayKey: string,
-  logToLedger = true
+  logToLedger = true,
+  weatherModifiers?: {
+    water_drain_delta: number;
+    food_drain_delta: number;
+    power_prod_delta: number;
+  }
 ): {
   water: number;
   food: number;
@@ -116,7 +121,7 @@ export function applyDailyHeartbeat(
   const gardenLv = String(levels.hydroponic_garden ?? 1);
 
   const solarOut = applyCondition(
-    config.buildings.solar_grid?.levels[solarLv]?.power_per_day ?? 6,
+    Math.max(0, (config.buildings.solar_grid?.levels[solarLv]?.power_per_day ?? 6) + (weatherModifiers?.power_prod_delta ?? 0)),
     conditions.solar_grid
   );
   const purifierOut = applyCondition(
@@ -139,8 +144,8 @@ export function applyDailyHeartbeat(
 
   // Bước 3: Tiêu hao thụ động & Bảo vệ sàn Realchill (không kéo dưới 10 và không kéo âm)
   const drain = config.resources.daily_drain;
-  nextWater = nextWater > floor ? Math.max(floor, nextWater - drain.water) : nextWater;
-  nextFood = nextFood > floor ? Math.max(floor, nextFood - drain.food) : nextFood;
+  nextWater = nextWater > floor ? Math.max(floor, nextWater - Math.max(0, drain.water + (weatherModifiers?.water_drain_delta ?? 0))) : nextWater;
+  nextFood = nextFood > floor ? Math.max(floor, nextFood - Math.max(0, drain.food + (weatherModifiers?.food_drain_delta ?? 0))) : nextFood;
   nextPower = nextPower > floor ? Math.max(floor, nextPower - drain.power) : nextPower;
 
   db.prepare(

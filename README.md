@@ -14,9 +14,10 @@ Game sinh tồn hậu tận thế **RTS bất đồng bộ chơi đơn (Solo)**,
 
 ## 2. Trạng thái dự án
 
-- **Trạng thái triển khai Phase 2:** M1/roster có một phần luồng hoạt động trong Web: tuyển ứng viên dự bị và chọn Scavenger khi dispatch; migration 006 hỗ trợ world cũ. M2 đang triển khai dở. M3–M6 có module/API/UI khởi đầu nhưng chưa nghiệm thu gameplay end-to-end; backend hiện có một lỗi hồi quy trong test Phase 1 cần xử lý. Chi tiết theo milestone ở bảng bên dưới.
-- **Đã xác nhận bằng kiểm tra gần nhất:** server typecheck và Web typecheck pass. Chưa xác nhận toàn bộ backend tests/build, Web build, hoặc tất cả luồng gameplay Phase 2. Các phần đánh dấu “chờ test” không được xem là đã hoạt động hoàn chỉnh.
-- **Trạng thái deploy production VPS: chưa xác minh.** README này không khẳng định VPS đã deploy thành công, đang chạy commit nào, hoặc đã cập nhật theo repository hiện tại. Cần kiểm tra trực tiếp VPS/Dockge theo quy trình bên dưới.
+- **Trạng thái triển khai Phase 2:** Bản hiện tại có một phần chức năng mới để test trên VPS; Phase 2 vẫn chưa hoàn tất. M1/roster có luồng tuyển ứng viên dự bị và chọn Scavenger khi dispatch. M2 có weather deterministic, modifiers và cấu hình RSS cơ bản. M3–M5 có code/API/state/UI khởi đầu; M6 có giao diện một phần. Xem bảng dưới để biết phần nào chưa nghiệm thu.
+- **Kiểm tra local gần nhất:** backend tests 38/38 pass, backend typecheck/build pass; Web typecheck/build pass; `git diff --check` pass. Đây không thay thế việc test gameplay thực tế trên VPS.
+- **Test build:** commit này có migration mới `006_roster_reserve_candidate.sql` và `007_llm_provider_config.sql` (các migration nền Phase 2 `003`–`005` vẫn chạy theo thứ tự). Sao lưu database trước khi cập nhật; không reset world. Nếu chỉ `git pull` thì app đang chạy chưa đổi — cần rebuild/redeploy cùng stack Dockge hiện hữu theo quy trình bên dưới.
+- **Trạng thái deploy production VPS: chưa xác minh.** README không khẳng định commit này đã được deploy. Các tính năng Phase 2 là bản thử nghiệm, chưa được nghiệm thu end-to-end; báo lỗi bằng ảnh/chỉ dẫn tái hiện và giữ nguyên save hiện tại.
 - Các tài liệu thiết kế và quy trình firmware: [docs/README.md](docs/README.md).
 
 
@@ -186,16 +187,16 @@ npm run build
 
 | Hạng mục | Tình trạng | Đã có / còn thiếu |
 | :--- | :--- | :--- |
-| M1 — nền tảng & roster Scavenger | **Một phần đã xác nhận** | Tuyển ứng viên dự bị, chọn Scavenger cho expedition và migration 006 đã có. Roster chưa phải hệ dân số/cư dân; các mở rộng khác vẫn cần test nghiệm thu. |
-| LLM Admin | **Một phần triển khai — chờ kiểm tra bảo mật/test** | Có form URL/API key/model, fetch model, test kết nối, lưu; có API và mã hóa khóa lưu trữ. Chưa đủ bảo vệ URL provider trước SSRF và chưa có bộ test đầy đủ; chưa coi là sẵn sàng dùng. |
-| M2 — Weather & RSS | **Đang triển khai dở** | Có weather deterministic, một phần modifiers/heartbeat và giao diện/cấu hình RSS cơ bản. RSS ingest/LLM side-channel, fallback lỗi và test M2 chưa được xác nhận hoàn chỉnh. |
-| M3 — Threat, Foreshadowing & Crisis | **Đang triển khai dở — chờ test** | Có module áp lực/threat, lệnh mitigation/crisis, và một phần state/UI. Cần xác minh toàn bộ causality, queue/freeze/promotion, cooldown, offline catch-up, payload và luồng xử lý trên Web. |
-| M4 — Combat v2 | **Đang triển khai dở — chờ test** | Có khung resolver/giải quyết crisis và maintenance. Chưa xác nhận field combat, đầy đủ tactic/hậu quả, safety floor và kiểm thử deterministic. |
-| M5 — External NPC & Blind Vault | **Đang triển khai dở — chờ test** | Có module NPC/trade, Blind Vault, guardrails và một phần Admin/state UI. Cần xác minh luồng encounter/trade/claim end-to-end, trust, tính bí mật payload và test. |
-| M6 — Web gameplay/UI | **Đang triển khai dở — chờ test** | Có một phần giao diện cho Admin LLM/Vault, crisis, maintenance, NPC/Vault và expedition. Chưa xác nhận mọi thao tác Phase 2 chạy trọn vẹn qua Web; ESP32 firmware không nằm trong phạm vi sửa. |
-| Kiểm thử/nghiệm thu | **Chưa đạt** | Server và Web typecheck gần nhất pass; backend test còn một lỗi hồi quy Phase 1. Chưa xác nhận đầy đủ test, build, `git diff --check` và rà soát migration/diff cuối. |
+| M1 — nền tảng & roster Scavenger | **Đã có để test** | Tuyển ứng viên dự bị, chọn Scavenger cho expedition; migration 006 thêm dự bị cho world cũ. Không bao gồm dân số/cư dân. |
+| LLM Admin | **Đã có để test** | Cấu hình HTTPS provider OpenAI-compatible, fetch model, test connection, save; API key được mã hóa và không trả về Web. DNS/IP check chặn đích không công khai và pin địa chỉ kết nối. Chưa nối LLM vào Weather RSS classifier; đổi `OWNER_PASSWORD` sau khi lưu có thể khiến key cũ không giải mã được. |
+| M2 — Weather & RSS | **Một phần để test** | Weather deterministic và modifiers có trong vòng ngày/chuyến đi; RSS settings/refresh có giao diện/API. LLM RSS classification, side-channel đầy đủ, fallback/catch-up acceptance chưa nghiệm thu. |
+| M3 — Threat, Foreshadowing & Crisis | **Một phần — thử nghiệm** | Có áp lực/cảnh báo/crisis, command mitigation/resolution và một phần UI/state. Queue, freeze/promotion, cooldown, soft deadline và toàn bộ case offline chưa nghiệm thu gameplay. |
+| M4 — Combat v2 | **Một phần — thử nghiệm** | Có resolver crisis, bảo trì/gia cố/sửa chữa khởi đầu. Field combat và đối chiếu đầy đủ các tactic/hậu quả/safety rules chưa nghiệm thu. |
+| M5 — External NPC & Blind Vault | **Một phần — thử nghiệm** | Có gặp NPC/trade, Blind Vault, guardrails, counters/generation UI khởi đầu. Cần test end-to-end các trade, trạng thái claim, dữ liệu sealed và trust. |
+| M6 — Web gameplay/UI | **Một phần — thử nghiệm** | Web có các bảng Admin LLM/RSS/Vault, crisis/maintenance, NPC/Vault và expedition event. Chưa xác nhận toàn bộ thao tác Phase 2. Không yêu cầu cập nhật firmware ESP32 trong bản này. |
+| Kiểm thử/nghiệm thu | **Local checks đạt; gameplay Phase 2 chờ test VPS** | Backend tests 38/38, typecheck/build pass; Web typecheck/build pass; `git diff --check` pass. Test này chưa chứng minh toàn bộ gameplay mới đúng trên production data/config. |
 
-**Đang triển khai dở từ M2.** M3–M6 đã có code khởi đầu nhưng chưa được xác nhận hoàn thành; không đánh dấu các milestone này là DONE cho tới khi gameplay Web end-to-end và kiểm thử tương ứng đều đạt. Chuyển đổi `battery_cell` sang `power` vẫn chờ duyệt thông số; dân số/tiếp nhận người sống sót thuộc Giai đoạn 3 và không nằm trong Phase 2.
+**Đang triển khai dở từ M2.** Commit này nhằm đưa các luồng đã có lên VPS để kiểm thử thực tế, không đánh dấu M2–M6 hoàn tất. Điện năng từ `battery_cell` vẫn chờ duyệt tỷ lệ quy đổi; dân số/tiếp nhận người sống sót thuộc Giai đoạn 3. Khi test, không reset world; sao lưu DB trước vì startup sẽ tự chạy migration mới.
 
 - Mục lục đặc tả: [docs/README.md](docs/README.md)
 - Thiết kế thế giới & luật chơi: [docs/01-world-design.md](docs/01-world-design.md)

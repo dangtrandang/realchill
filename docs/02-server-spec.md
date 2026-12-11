@@ -1,5 +1,6 @@
-# 02 — Đặc tả Kỹ thuật Backend (`Realchill Server`)
-
+> **Trạng thái / thẩm quyền:** Đây là đặc tả thiết kế/triển khai lịch sử, không phải contract API/runtime hiện tại. Một số endpoint, schema, identity, idempotency, payload examples và tiêu chí nghiệm thu trong tài liệu này đã lỗi thời hoặc chưa bao giờ được triển khai đúng như mô tả. Đối với firmware/backend integration, chỉ dùng [VPS_SOURCE_OF_TRUTH.md](VPS_SOURCE_OF_TRUTH.md) và xác minh runtime theo [ESP32_FIRMWARE_BUILD_PROCEDURE.md](ESP32_FIRMWARE_BUILD_PROCEDURE.md). Không dùng các ví dụ JSON hoặc byte caps trong tài liệu này làm căn cứ triển khai client.
+>
+> **Mục tiêu lịch sử:** Ghi lại thiết kế kỹ thuật ban đầu cho backend Phase 1 và rationale của quyết định; các chi tiết dưới đây cần đối chiếu code trước khi áp dụng.
 > **Tài liệu nguồn:** [01-world-design.md](01-world-design.md) *(v2.1)* · **Phần cứng ESP32:** [../READMEesp32.md](../READMEesp32.md)
 >
 > **Mục tiêu:** Chuyển hóa toàn bộ luật chơi Phase 1 thành đặc tả kỹ thuật đầy đủ (kiến trúc module, SQLite schema, YAML config, Clock/Catch-up, RTS state machine, Event Ledger & Seed, Transaction/Idempotency, API Contract đa thiết bị và khớp nối mở rộng Phase 2–4) để lập trình viên triển khai Backend Phase 1 mà không phải tự đoán luật chơi.

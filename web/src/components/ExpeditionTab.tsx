@@ -28,7 +28,12 @@ export function ExpeditionTab(props: {
 }) {
   const { state, meta, busy, onCommand, onRefresh } = props;
   const exp = state.active_expedition;
-  const scav = state.scavenger;
+  const scavLegacy = state.scavenger;
+  const idleScavengers = state.scavengers.filter((member) => member.status === 'IDLE');
+  const [selectedScavengerId, setSelectedScavengerId] = useState<string>(idleScavengers[0]?.id ?? '');
+  const selectedScavenger = idleScavengers.find((member) => member.id === selectedScavengerId) ?? idleScavengers[0];
+  const expeditionScavenger = state.scavengers.find((member) => member.id === exp?.scavenger_id);
+  const scav = selectedScavenger ?? scavLegacy;
 
   const [etaLeft, setEtaLeft] = useState<number>(exp?.eta_sec ?? 0);
 
@@ -185,6 +190,7 @@ export function ExpeditionTab(props: {
                       {p}
                     </p>
                   ))}
+                  {exp.pending_event.kind === 'BLIND_VAULT' && <span className="badge badge-amber">Nội dung đã mở từ Vault</span>}
                   <div className="row-wrap" style={{ marginTop: 10 }}>
                     {exp.pending_event.choices.map((c) => (
                       <button
@@ -210,7 +216,7 @@ export function ExpeditionTab(props: {
                 <div className="subcard" style={{ marginTop: 10, borderColor: 'var(--green)' }}>
                   <div className="row-between" style={{ marginBottom: 6 }}>
                     <strong style={{ color: 'var(--green)' }}>
-                      {scav?.name ?? 'Scavenger'} đã mang vật tư về cửa Trạm 09
+                      {expeditionScavenger?.name ?? scav?.name ?? 'Scavenger'} đã mang vật tư về cửa Trạm 09
                     </strong>
                     <button
                       className="btn btn-green"
@@ -286,9 +292,8 @@ export function ExpeditionTab(props: {
                       hasPerm &&
                       !hibLocked &&
                       !exp &&
-                      scav &&
-                      scav.status === 'IDLE' &&
-                      scav.stamina >= z.stamina_cost
+                      selectedScavenger &&
+                      selectedScavenger.stamina >= z.stamina_cost
                   );
 
                   const hasBeacon = state.corpse_beacon?.zone_id === zoneId;
@@ -352,6 +357,23 @@ export function ExpeditionTab(props: {
                               })`}
                           </div>
 
+                          {idleScavengers.length > 0 && !exp && (
+                            <label className="field-label" style={{ display: 'block', marginBottom: 8 }}>
+                              Người thực địa
+                              <select
+                                value={selectedScavenger?.id ?? ''}
+                                disabled={busy}
+                                onChange={(event) => setSelectedScavengerId(event.target.value)}
+                                style={{ display: 'block', width: '100%', marginTop: 4 }}
+                              >
+                                {idleScavengers.map((member) => (
+                                  <option key={member.id} value={member.id}>
+                                    {member.name} · HP {member.hp} · Thể lực {Math.round(member.stamina)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
                           {!isUnlocked ? (
                             <button
                               className="btn btn-primary"
@@ -372,17 +394,17 @@ export function ExpeditionTab(props: {
                               className="btn btn-green"
                               style={{ width: '100%' }}
                               disabled={busy || !canDispatch}
-                              onClick={() => onCommand('DISPATCH_EXPEDITION', { zone_id: zoneId })}
+                              onClick={() => onCommand('DISPATCH_EXPEDITION', { zone_id: zoneId, scavenger_id: selectedScavenger?.id })}
                             >
                               {hibLocked
                                 ? 'Khóa ngủ đông (cần Nước & Điện > 20)'
                                 : exp
                                   ? 'Đang có chuyến đi khác'
-                                  : !scav
-                                    ? 'Chưa có Scavenger'
-                                    : scav.stamina < z.stamina_cost
-                                      ? `Thiếu thể lực (${Math.round(scav.stamina)}/${z.stamina_cost})`
-                                      : `Ký lệnh phái ${scav.name} đi`}
+                                  : !selectedScavenger
+                                    ? 'Chưa có Scavenger sẵn sàng'
+                                    : selectedScavenger.stamina < z.stamina_cost
+                                      ? `Thiếu thể lực (${Math.round(selectedScavenger.stamina)}/${z.stamina_cost})`
+                                      : `Ký lệnh phái ${selectedScavenger.name} đi`}
                             </button>
                           )}
                         </div>

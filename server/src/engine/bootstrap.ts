@@ -6,6 +6,7 @@ import { getHeartbeatDayKey } from '../clock/game-clock.js';
 import { DeterministicRng } from '../rng/deterministic-rng.js';
 import { rollAndInsertGear } from './gear.js';
 import { appendLedger } from './ledger.js';
+import { ensureBlindVaultFallback } from './blind-vault.js';
 
 export function bootstrapWorld(
   db: DatabaseSync,
@@ -164,6 +165,23 @@ export function bootstrapWorld(
       died_zone_id, recruited_at_utc_ms, died_at_utc_ms
     ) VALUES (?, ?, 1, ?, ?, 'IDLE', 100, 100, 0, 75, ?, NULL, NULL, NULL, ?, NULL)
   `).run(scavId, worldId, scavName, bgId, starterGear.id, nowUtcMs);
+
+  // Seed one reserve candidate so the starter can grow a roster before their first death.
+  const reserveRng = DeterministicRng.derive(worldSeed, 'bootstrap_candidate', 'gen_2', 0);
+  const reserveBackgrounds = reserveRng.pickUnique(bgIds.filter((id) => id !== bgId), 1);
+  const reserveNames = config.candidateNames.filter((name) => name !== scavName);
+  const reserveBackground = reserveBackgrounds[0] ?? bgId;
+  const reserveName = reserveRng.pickOne(reserveNames.length > 0 ? reserveNames : config.candidateNames);
+  const reserveId = `cand_${crypto.createHash('sha256').update(`${worldSeed}:gen2:reserve`).digest('hex').slice(0, 12)}`;
+  db.prepare(`
+    INSERT INTO scavengers (
+      id, world_id, generation_no, name, background_id, status,
+      hp, stamina, radiation, morale
+    ) VALUES (?, ?, 2, ?, ?, 'CANDIDATE', 100, 100, 0, 75)
+  `).run(reserveId, worldId, reserveName, reserveBackground);
+
+  const hasVaultTable = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'blind_vault_entries'").get() as { name: string } | undefined);
+  if (hasVaultTable) ensureBlindVaultFallback(db, config, worldId, nowUtcMs);
 
   appendLedger(db, {
     worldId,

@@ -13,6 +13,10 @@ import {
   useItem,
 } from '../engine/craft.js';
 import { DomainError } from '../engine/errors.js';
+import { fortifyBase, repairBuilding } from '../engine/base-maintenance.js';
+import { mitigateThreat } from '../engine/threat-crisis.js';
+import { tradeWithNpc } from '../engine/npc.js';
+import { resolveCrisis } from '../engine/crisis-resolution.js';
 import {
   claimExpedition,
   dispatchExpedition,
@@ -55,7 +59,7 @@ function dispatchDomainCommand(
 ): { data: unknown; haptic: CommandExecutionResult['haptic'] } {
   switch (cmd.command_type) {
     case 'DISPATCH_EXPEDITION': {
-      const exp = dispatchExpedition(db, config, worldId, cmd.payload.zone_id, nowUtcMs);
+      const exp = dispatchExpedition(db, config, worldId, cmd.payload.zone_id, nowUtcMs, cmd.payload.scavenger_id);
       return { data: { expedition_id: exp.id }, haptic: 'CONFIRM' };
     }
     case 'CLAIM_EXPEDITION': {
@@ -108,6 +112,26 @@ function dispatchDomainCommand(
     case 'UNLOCK_ZONE': {
       unlockZone(db, config, worldId, cmd.payload.zone_id, nowUtcMs);
       return { data: { unlocked: cmd.payload.zone_id }, haptic: 'CONFIRM' };
+    }
+    case 'MITIGATE_THREAT': {
+      mitigateThreat(db, config, worldId, cmd.payload.threat_system, nowUtcMs);
+      return { data: { mitigated: cmd.payload.threat_system }, haptic: 'CONFIRM' };
+    }
+    case 'RESOLVE_CRISIS': {
+      const result = resolveCrisis(db, config, worldId, cmd.payload.crisis_id, cmd.payload.tactic, nowUtcMs);
+      return { data: result, haptic: 'CONFIRM' };
+    }
+    case 'NPC_TRADE': {
+      const result = tradeWithNpc(db, config, worldId, cmd.payload.npc_id, cmd.payload.offer_id, nowUtcMs);
+      return { data: result, haptic: 'CONFIRM' };
+    }
+    case 'FORTIFY_BASE': {
+      const result = fortifyBase(db, config, worldId, nowUtcMs);
+      return { data: result, haptic: 'CONFIRM' };
+    }
+    case 'REPAIR_BUILDING': {
+      const result = repairBuilding(db, config, worldId, cmd.payload.building_id, nowUtcMs);
+      return { data: result, haptic: 'CONFIRM' };
     }
   }
 }

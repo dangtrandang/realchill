@@ -7,9 +7,14 @@ import { z } from 'zod';
 import { advanceWorldTo } from '../clock/catchup.js';
 import type { EnvConfig } from '../config/env.js';
 import type { GameConfig } from '../config/yaml-loader.js';
-import { backupDatabase, withGameplayTx } from '../db/client.js';
+import { backupDatabase, withGameplayTx, withTx } from '../db/client.js';
 import { bootstrapWorld } from '../engine/bootstrap.js';
+import { assignWeatherFromHeadlines, fetchRssHeadlines } from '../services/weather-ingest.js';
+import { getHeartbeatDayKey } from '../clock/game-clock.js';
 import { createDeviceToken, makeAuthGuard } from './auth.js';
+import { decryptStoredApiKey, encryptApiKey, fetchProviderModels, loadLlmConfig, normalizeBaseUrl, testProviderConnection } from '../services/llm-provider.js';
+import { blindVaultStats } from '../engine/blind-vault.js';
+import { generateBlindVaultPayload, persistGeneratedVaultEntry } from '../services/blind-vault-gen.js';
 
 const BootstrapBodySchema = z.object({
   world_seed: z.string().min(1).max(120).optional(),
@@ -31,6 +36,30 @@ const TestEncounterSchema = z.object({
   encounter_id: z.string().min(1).max(80).optional(),
 });
 
+const RssSettingsSchema = z.object({
+  enabled: z.boolean(),
+  feeds: z.array(z.string().url()).max(3),
+}).superRefine((body, ctx) => {
+  body.feeds.forEach((feed, index) => {
+    const url = new URL(feed);
+    if (!['https:', 'http:'].includes(url.protocol) || ['localhost', '127.0.0.1', '::1'].includes(url.hostname)) {
+      ctx.addIssue({ code: 'custom', path: ['feeds', index], message: 'RSS feed must be an external HTTP(S) URL.' });
+    }
+  });
+});
+
+const LlmBodySchema = z.object({
+  base_url: z.string().url().max(500).refine((value) => { try { normalizeBaseUrl(value); return true; } catch { return false; } }, 'Provider URL must be public HTTPS.'),
+  model: z.string().min(1).max(160),
+  api_key: z.string().max(4096).optional(),
+  enabled: z.boolean(),
+});
+const LlmProbeSchema = z.object({
+  base_url: z.string().url().max(500).refine((value) => { try { normalizeBaseUrl(value); return true; } catch { return false; } }, 'Provider URL must be public HTTPS.').optional(),
+  model: z.string().min(1).max(160).optional(),
+  api_key: z.string().max(4096).optional(),
+});
+
 const CreateTokenSchema = z.object({
   device_id: z.string().min(1).max(80),
   device_type: z.enum(['ESP32', 'ANDROID']),
@@ -44,6 +73,102 @@ export function registerAdminRoutes(
   env: EnvConfig
 ): void {
   const ownerGuard = makeAuthGuard(db, env, true);
+
+  app.get('/api/v1/admin/blind-vault/stats', { preHandler: ownerGuard }, async () => ({ stats: blindVaultStats(db, 'default') }));
+  app.post('/api/v1/admin/blind-vault/generate', { preHandler: ownerGuard }, async (req, reply) => {
+    const parsed = z.object({ tier: z.number().int().min(1).max(4) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: { code: 'ERR_INVALID_PAYLOAD', message: parsed.error.message } });
+    try {
+      const now = Date.now();
+      const payload = await generateBlindVaultPayload(db, config, 'default', env.ownerPassword, parsed.data.tier);
+      withTx(db, () => persistGeneratedVaultEntry(db, 'default', parsed.data.tier, payload, now));
+      return { ok: true, tier: parsed.data.tier };
+    } catch (error) {
+      return reply.code(502).send({ error: { code: 'ERR_VAULT_GENERATION', message: (error as Error).message } });
+    }
+  });
+
+  app.get('/api/v1/admin/llm', { preHandler: ownerGuard }, async () => {
+    const row = db.prepare("SELECT llm_enabled, llm_base_url, llm_model, llm_api_key_encrypted FROM worlds WHERE id = 'default'").get() as
+      | { llm_enabled: number; llm_base_url: string; llm_model: string; llm_api_key_encrypted: string } | undefined;
+    return { enabled: Boolean(row?.llm_enabled), base_url: row?.llm_base_url ?? '', model: row?.llm_model ?? '', api_key_configured: Boolean(row?.llm_api_key_encrypted) };
+  });
+
+  app.post('/api/v1/admin/llm/models', { preHandler: ownerGuard }, async (req, reply) => {
+    const parsed = LlmProbeSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: { code: 'ERR_INVALID_PAYLOAD', message: parsed.error.message } });
+    try {
+      const saved = loadLlmConfig(db, env.ownerPassword);
+      const baseUrl = parsed.data.base_url ?? saved?.base_url ?? '';
+      const apiKey = parsed.data.api_key || (saved ? decryptStoredApiKey(saved, env.ownerPassword) : '');
+      if (!baseUrl || !apiKey) return reply.code(400).send({ error: { code: 'ERR_LLM_CONFIG', message: 'Nhập base URL và API key trước khi lấy model.' } });
+      return { models: await fetchProviderModels(baseUrl, apiKey) };
+    } catch (error) {
+      return reply.code(502).send({ error: { code: 'ERR_LLM_PROVIDER', message: (error as Error).message } });
+    }
+  });
+
+  app.post('/api/v1/admin/llm/test', { preHandler: ownerGuard }, async (req, reply) => {
+    const parsed = LlmProbeSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: { code: 'ERR_INVALID_PAYLOAD', message: parsed.error.message } });
+    try {
+      const saved = loadLlmConfig(db, env.ownerPassword);
+      const baseUrl = parsed.data.base_url ?? saved?.base_url ?? '';
+      const model = parsed.data.model ?? saved?.model ?? '';
+      const apiKey = parsed.data.api_key || (saved ? decryptStoredApiKey(saved, env.ownerPassword) : '');
+      if (!baseUrl || !model || !apiKey) return reply.code(400).send({ error: { code: 'ERR_LLM_CONFIG', message: 'Cần base URL, API key và model.' } });
+      await testProviderConnection(baseUrl, apiKey, model);
+      return { ok: true, message: 'Kết nối LLM thành công.' };
+    } catch (error) {
+      return reply.code(502).send({ error: { code: 'ERR_LLM_PROVIDER', message: (error as Error).message } });
+    }
+  });
+
+  app.patch('/api/v1/admin/llm', { preHandler: ownerGuard }, async (req, reply) => {
+    const parsed = LlmBodySchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: { code: 'ERR_INVALID_PAYLOAD', message: parsed.error.message } });
+    try {
+      const current = loadLlmConfig(db, env.ownerPassword);
+      const key = parsed.data.api_key?.trim();
+      const encrypted = key ? encryptApiKey(key, env.ownerPassword) : null;
+      if (!key && !current) return reply.code(400).send({ error: { code: 'ERR_LLM_CONFIG', message: 'API key là bắt buộc ở lần lưu đầu tiên.' } });
+      withTx(db, () => {
+        db.prepare("UPDATE worlds SET llm_enabled = ?, llm_base_url = ?, llm_model = ?, llm_api_key_encrypted = ?, llm_api_key_iv = ?, llm_api_key_tag = ? WHERE id = 'default'")
+          .run(parsed.data.enabled ? 1 : 0, parsed.data.base_url.replace(/\/+$/, ''), parsed.data.model,
+            encrypted?.encrypted ?? current!.api_key_encrypted, encrypted?.iv ?? current!.api_key_iv, encrypted?.tag ?? current!.api_key_tag);
+      });
+      return { ok: true, enabled: parsed.data.enabled, base_url: parsed.data.base_url, model: parsed.data.model, api_key_configured: true };
+    } catch (error) {
+      return reply.code(400).send({ error: { code: 'ERR_LLM_CONFIG', message: (error as Error).message } });
+    }
+  });
+
+  app.get('/api/v1/admin/rss', { preHandler: ownerGuard }, async () => {
+    const row = db.prepare("SELECT rss_enabled, rss_feeds_json FROM worlds WHERE id = 'default'").get() as
+      | { rss_enabled: number; rss_feeds_json: string } | undefined;
+    return { enabled: Boolean(row?.rss_enabled), feeds: row ? JSON.parse(row.rss_feeds_json) : [] };
+  });
+
+  app.patch('/api/v1/admin/rss', { preHandler: ownerGuard }, async (req, reply) => {
+    const parsed = RssSettingsSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: { code: 'ERR_INVALID_PAYLOAD', message: parsed.error.message } });
+    withGameplayTx(db, 'default', () => {
+      db.prepare("UPDATE worlds SET rss_enabled = ?, rss_feeds_json = ? WHERE id = 'default'")
+        .run(parsed.data.enabled ? 1 : 0, JSON.stringify(parsed.data.feeds));
+    });
+    return { ok: true, enabled: parsed.data.enabled, feeds: parsed.data.feeds };
+  });
+
+  app.post('/api/v1/admin/weather/refresh', { preHandler: ownerGuard }, async () => {
+    const now = Date.now();
+    const world = db.prepare("SELECT world_seed, rss_enabled, rss_feeds_json, last_heartbeat_day FROM worlds WHERE id = 'default'")
+      .get() as { world_seed: string; rss_enabled: number; rss_feeds_json: string; last_heartbeat_day: string };
+    const feeds = world.rss_enabled ? JSON.parse(world.rss_feeds_json) as string[] : [];
+    const headlines = await fetchRssHeadlines(feeds);
+    const dayKey = getHeartbeatDayKey(now, config.resources.heartbeat_hour_local, config.resources.heartbeat_minute_local);
+    const result = withGameplayTx(db, 'default', () => assignWeatherFromHeadlines(db, config, 'default', world.world_seed, dayKey, headlines, now));
+    return { ok: true, day_key: dayKey, ...result };
+  });
 
   app.post('/api/v1/admin/bootstrap', { preHandler: ownerGuard }, async (req, reply) => {
     const parsed = BootstrapBodySchema.safeParse(req.body ?? {});

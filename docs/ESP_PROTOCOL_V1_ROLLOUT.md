@@ -2,6 +2,8 @@
 
 **Status:** Prepared only — no production migration, backup, deploy, reset, or data mutation has been performed.
 
+> **Thẩm quyền:** Đây là kế hoạch rollout/migration được chuẩn bị trước đó, không phải xác nhận runtime production hiện tại và không thay thế contract [VPS_SOURCE_OF_TRUTH.md](VPS_SOURCE_OF_TRUTH.md). Không thực hiện các bước, lệnh hoặc request có khả năng ghi/reset chỉ dựa trên nội dung tài liệu này. Trước mỗi firmware build, làm theo [ESP32_FIRMWARE_BUILD_PROCEDURE.md](ESP32_FIRMWARE_BUILD_PROCEDURE.md).
+
 ## Findings from code and isolated clone
 
 - This server uses SQLite (`node:sqlite`) with WAL. No PostgreSQL driver or PostgreSQL migration path is present. Migration `005_esp_sync_protocol.sql` is SQLite-specific (`PRAGMA`, SQLite `ALTER TABLE`) and must not be sent to PostgreSQL.

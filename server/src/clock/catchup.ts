@@ -11,6 +11,9 @@ import {
   applyIdleScavengerRecovery,
 } from '../engine/resource-cycle.js';
 import { listHeartbeatEvents } from './game-clock.js';
+import { getOrAssignDailyWeather, getWeatherModifiers } from '../engine/weather.js';
+import { advanceThreatsHeartbeat } from '../engine/threat-crisis.js';
+import { ensureExternalNpcs } from '../engine/npc.js';
 
 export function advanceWorldTo(
   db: DatabaseSync,
@@ -20,13 +23,14 @@ export function advanceWorldTo(
 ): void {
   const world = db
     .prepare(
-      'SELECT last_advanced_at_utc_ms, last_heartbeat_day, time_scale FROM worlds WHERE id = ?'
+      'SELECT last_advanced_at_utc_ms, last_heartbeat_day, time_scale, world_seed FROM worlds WHERE id = ?'
     )
     .get(worldId) as
     | {
         last_advanced_at_utc_ms: number;
         last_heartbeat_day: string;
         time_scale: number;
+        world_seed: string;
       }
     | undefined;
   if (!world) return;
@@ -68,14 +72,18 @@ export function advanceWorldTo(
     if (expTime <= hbTime && activeExp) {
       advanceExpeditionBoundary(db, config, worldId, activeExp.id, nextTime);
     } else if (nextHb) {
+      const dailyWeather = getOrAssignDailyWeather(db, config, worldId, world.world_seed, nextHb.dayKey, nextHb.utcMs);
       applyDailyHeartbeat(
         db,
         config,
         worldId,
         nextHb.utcMs,
         nextHb.dayKey,
-        !multiDayCatchup
+        !multiDayCatchup,
+        getWeatherModifiers(dailyWeather)
       );
+      advanceThreatsHeartbeat(db, config, worldId, nextHb.dayKey, nextHb.utcMs, world.time_scale);
+      ensureExternalNpcs(db, config, worldId, nextHb.dayKey, nextHb.utcMs);
       lastDayKey = nextHb.dayKey;
       hbIdx++;
     }

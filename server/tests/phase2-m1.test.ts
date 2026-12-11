@@ -52,6 +52,7 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
       p1Db
         .prepare("INSERT INTO decoded_tapes (world_id, tape_id, decoded_at_utc_ms) VALUES ('default', 'tape_01_tram09_log', ?)")
         .run(now);
+      p1Db.prepare("DELETE FROM scavengers WHERE world_id = 'default' AND status = 'CANDIDATE'").run();
       p1Db.close();
 
       // 2. Mở raw connection để test nâng migration; không bật WAL trong fixture temp.
@@ -64,7 +65,7 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
             filename: string;
           }>
         ).map((r) => r.filename);
-        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql', '005_esp_sync_protocol.sql']);
+        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql', '005_esp_sync_protocol.sql', '006_roster_reserve_candidate.sql', '007_llm_provider_config.sql']);
 
         const radio = upgradedDb
           .prepare("SELECT level, status, condition FROM buildings WHERE world_id = 'default' AND building_id = 'radio_station'")
@@ -80,6 +81,9 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
           llm_enabled: 0,
           rss_feeds_json: '[]',
         });
+
+        const reserve = upgradedDb.prepare("SELECT status, name FROM scavengers WHERE world_id = 'default' AND id = 'reserve_default'").get() as { status: string; name: string } | undefined;
+        expect(reserve).toEqual({ status: 'CANDIDATE', name: 'Dự bị Trạm 09' });
 
         const tapeCount = (
           upgradedDb.prepare("SELECT COUNT(*) AS cnt FROM decoded_tapes WHERE world_id = 'default'").get() as {
@@ -137,7 +141,7 @@ describe('Realchill Phase 2 — Milestone M1 (Migration, Building Condition & YA
             filename: string;
           }>
         ).map((r) => r.filename);
-        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql', '005_esp_sync_protocol.sql']);
+        expect(applied).toEqual(['001_init.sql', '002_decoded_tapes.sql', '003_phase2.sql', '004_dev_mode.sql', '005_esp_sync_protocol.sql', '006_roster_reserve_candidate.sql', '007_llm_provider_config.sql']);
 
         const state = buildCoreWorldState(db, config, 'default', now);
         expect(state.buildings).toHaveLength(5);

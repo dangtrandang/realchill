@@ -6,7 +6,7 @@ export const CommandInputSchema = z.discriminatedUnion('command_type', [
     idempotency_key: z.string().min(1).max(160),
     client_seq: z.number().int().nonnegative().optional(),
     command_type: z.literal('DISPATCH_EXPEDITION'),
-    payload: z.object({ zone_id: z.string().min(1) }),
+    payload: z.object({ zone_id: z.string().min(1), scavenger_id: z.string().min(1).optional() }),
   }),
   z.object({
     idempotency_key: z.string().min(1).max(160),
@@ -24,12 +24,9 @@ export const CommandInputSchema = z.discriminatedUnion('command_type', [
     idempotency_key: z.string().min(1).max(160),
     client_seq: z.number().int().nonnegative().optional(),
     command_type: z.literal('REPLY_EVENT'),
-    payload: z.object({
-      expedition_id: z.string().min(1),
-      event_id: z.string().min(1),
-      choice_id: z.string().min(1),
-    }),
+    payload: z.object({ expedition_id: z.string().min(1), event_id: z.string().min(1), choice_id: z.string().min(1) }),
   }),
+
   z.object({
     idempotency_key: z.string().min(1).max(160),
     client_seq: z.number().int().nonnegative().optional(),
@@ -75,6 +72,11 @@ export const CommandInputSchema = z.discriminatedUnion('command_type', [
     command_type: z.literal('UNLOCK_ZONE'),
     payload: z.object({ zone_id: z.string().min(1) }),
   }),
+  z.object({ idempotency_key: z.string().min(1).max(160), client_seq: z.number().int().nonnegative().optional(), command_type: z.literal('MITIGATE_THREAT'), payload: z.object({ threat_system: z.enum(['mutant_beast', 'mutant_flora', 'roaming_raiders']) }) }),
+  z.object({ idempotency_key: z.string().min(1).max(160), client_seq: z.number().int().nonnegative().optional(), command_type: z.literal('RESOLVE_CRISIS'), payload: z.object({ crisis_id: z.string().min(1), tactic: z.enum(['FIGHT', 'COUNTERMEASURE', 'RETREAT_FORTIFY', 'NEGOTIATE']) }) }),
+  z.object({ idempotency_key: z.string().min(1).max(160), client_seq: z.number().int().nonnegative().optional(), command_type: z.literal('NPC_TRADE'), payload: z.object({ npc_id: z.string().min(1), offer_id: z.string().min(1) }) }),
+  z.object({ idempotency_key: z.string().min(1).max(160), client_seq: z.number().int().nonnegative().optional(), command_type: z.literal('FORTIFY_BASE'), payload: z.object({}) }),
+  z.object({ idempotency_key: z.string().min(1).max(160), client_seq: z.number().int().nonnegative().optional(), command_type: z.literal('REPAIR_BUILDING'), payload: z.object({ building_id: BuildingIdSchema }) }),
 ]);
 
 export type CommandInput = z.infer<typeof CommandInputSchema>;

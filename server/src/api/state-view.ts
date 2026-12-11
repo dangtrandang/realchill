@@ -56,6 +56,7 @@ export interface EspStatePayload {
     pages: string[];
     choices: Array<{ id: string; label: string }>;
   } | null;
+  pending_crisis: { id: string; threat_system: string; severity: number; title: string; soft_deadline_utc_ms: number | null; tribute_surcharge_active: boolean; choices: Array<{ tactic: string; label: string }> } | null;
   inbox: string[];
   inbox_truncated: boolean;
   actions: Array<{
@@ -280,6 +281,13 @@ export function buildCoreWorldState(
   }>;
 
   const scavenger = getActiveScavenger(db, worldId) ?? null;
+  const roster = db
+    .prepare("SELECT * FROM scavengers WHERE world_id = ? AND status != 'DEAD' ORDER BY generation_no DESC, recruited_at_utc_ms DESC, id DESC")
+    .all(worldId) as unknown as Array<ScavengerRow & { status: string }>;
+  const scavengers = roster.map((member) => ({
+    ...member,
+    gear_bonuses: member.status === 'CANDIDATE' ? null : computeGearBonuses(db, config, member),
+  }));
   const candidates = db
     .prepare("SELECT id, generation_no, name, background_id FROM scavengers WHERE world_id = ? AND status = 'CANDIDATE'")
     .all(worldId) as Array<{
@@ -332,9 +340,21 @@ export function buildCoreWorldState(
 
   const gearBonuses = scavenger ? computeGearBonuses(db, config, scavenger) : null;
 
+  const dailyWeather = db.prepare('SELECT * FROM daily_weather WHERE world_id = ? AND day_key = ?')
+    .get(worldId, world.last_heartbeat_day) as {
+      day_key: string; weather_code: string; source: string; esp_bulletin: string;
+      web_bulletin: string; modifiers_json: string;
+    } | undefined;
+
   const crises = db
-    .prepare("SELECT * FROM crises WHERE world_id = ? AND status = 'CRISIS_PENDING'")
-    .all(worldId);
+    .prepare("SELECT id, threat_system, severity, status, title, created_at_utc_ms, soft_deadline_utc_ms FROM crises WHERE world_id = ? AND status = 'CRISIS_PENDING' ORDER BY created_at_utc_ms LIMIT 2")
+    .all(worldId) as Array<{ id: string; threat_system: string; severity: number; status: string; title: string; created_at_utc_ms: number; soft_deadline_utc_ms: number | null }>;
+  const safeCrises = crises.map((crisis) => ({ ...crisis, tribute_surcharge_active: crisis.soft_deadline_utc_ms !== null && nowUtcMs > crisis.soft_deadline_utc_ms }));
+  const threatStates = db.prepare('SELECT threat_system, state, pressure, severity, prepared_mitigation_pct, updated_at_utc_ms FROM threat_states WHERE world_id = ? ORDER BY threat_system').all(worldId);
+  const foreshadowing = db.prepare('SELECT id, threat_system, cause_chain_key, stage, title, detail, mitigated, occurred_at_utc_ms FROM foreshadowing_clues WHERE world_id = ? ORDER BY occurred_at_utc_ms DESC LIMIT 6').all(worldId);
+
+  const npcs = db.prepare('SELECT npc_id, trust_score, attitude, current_zone_id, rotation_day_key, flags_json, memory_summary_json FROM external_npcs WHERE world_id = ? ORDER BY npc_id').all(worldId);
+  const vaultProgress = db.prepare("SELECT status, COUNT(*) AS count FROM blind_vault_entries WHERE world_id = ? GROUP BY status").all(worldId);
 
   const recentLedger = db
     .prepare(
@@ -411,6 +431,15 @@ export function buildCoreWorldState(
       name: config.buildings[b.building_id as keyof typeof config.buildings]?.name ?? b.building_id,
     })),
     scavenger: scavenger ? { ...scavenger, gear_bonuses: gearBonuses } : null,
+    scavengers,
+    weather: dailyWeather ? {
+      day_key: dailyWeather.day_key,
+      weather_code: dailyWeather.weather_code,
+      source: dailyWeather.source,
+      esp_bulletin: dailyWeather.esp_bulletin,
+      web_bulletin: dailyWeather.web_bulletin,
+      modifiers: JSON.parse(dailyWeather.modifiers_json) as Record<string, number>,
+    } : null,
     candidates,
     active_expedition: activeExpedition,
     corpse_beacon: corpseBeacon,
@@ -418,7 +447,11 @@ export function buildCoreWorldState(
     permanent_unlocks: permanentUnlocks,
     inventory,
     gear,
-    crises,
+    crises: safeCrises,
+    threat_states: threatStates,
+    foreshadowing,
+    external_npcs: npcs,
+    blind_vault_progress: vaultProgress,
     recent_ledger: recentLedger,
     decoded_tapes: decodedTapes,
     radio_bulletin: radioBulletin,
@@ -448,10 +481,9 @@ export function buildEspState(
     .all(worldId) as Array<{ id: string; name: string; background_id: string }>;
   const exp = getActiveExpedition(db, worldId) ?? null;
   const pendingCrisisCount = (
-    db
-      .prepare("SELECT COUNT(*) AS cnt FROM crises WHERE world_id = ? AND status = 'CRISIS_PENDING'")
-      .get(worldId) as { cnt: number }
+    db.prepare("SELECT COUNT(*) AS cnt FROM crises WHERE world_id = ? AND status = 'CRISIS_PENDING'").get(worldId) as { cnt: number }
   ).cnt;
+  const crisis = db.prepare("SELECT id, threat_system, severity, title, soft_deadline_utc_ms FROM crises WHERE world_id = ? AND status = 'CRISIS_PENDING' ORDER BY created_at_utc_ms LIMIT 1").get(worldId) as { id: string; threat_system: string; severity: number; title: string; soft_deadline_utc_ms: number | null } | undefined;
 
   const godMode = Boolean(world.god_mode);
   let alertPriority: EspStatePayload['alert_priority'] = 'NONE';
@@ -485,6 +517,9 @@ export function buildEspState(
   }
 
   const actions: EspStatePayload['actions'] = [];
+  if (crisis) {
+    for (const tactic of ['FIGHT', 'COUNTERMEASURE', 'RETREAT_FORTIFY']) actions.push({ cmd: 'RESOLVE_CRISIS', label: `${tactic} ${crisis.threat_system}`.slice(0, 28), online_only: true, payload: { crisis_id: crisis.id, tactic } });
+  }
   if (alertPriority === 'EVENT' && pendingRaw && exp) {
     actions.push({ cmd: 'REPLY_EVENT', label: 'Trả lời bộ đàm', online_only: false });
   } else if (alertPriority === 'CLAIM' && exp) {
@@ -618,6 +653,7 @@ export function buildEspState(
           choices: pendingRaw.choices,
         }
       : null,
+    pending_crisis: crisis ? { id: crisis.id, threat_system: crisis.threat_system, severity: crisis.severity, title: crisis.title, soft_deadline_utc_ms: crisis.soft_deadline_utc_ms, tribute_surcharge_active: crisis.soft_deadline_utc_ms !== null && nowUtcMs > crisis.soft_deadline_utc_ms, choices: ['FIGHT', 'COUNTERMEASURE', 'RETREAT_FORTIFY'].map((tactic) => ({ tactic, label: tactic })) } : null,
     inbox,
     inbox_truncated: inboxTruncated,
     actions,

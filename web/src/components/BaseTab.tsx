@@ -78,11 +78,45 @@ export function BaseTab(props: {
 
   return (
     <div>
+      {state.crises.length > 0 && (
+        <div className="card" style={{ marginBottom: 14, borderColor: 'var(--red)' }}>
+          <div className="card-title"><span>Khủng hoảng tại Trạm 09</span><span className="badge badge-red">{state.crises.length}/2</span></div>
+          {state.crises.map((crisis) => (
+            <div className="subcard" key={crisis.id} style={{ marginBottom: 8 }}>
+              <strong>{crisis.title} · Mức {crisis.severity}</strong>
+              <p className="muted">Hệ: {crisis.threat_system}{crisis.tribute_surcharge_active ? ' · Ưu đãi đàm phán đã hết; phụ phí +25%' : crisis.soft_deadline_utc_ms ? ` · Hạn mềm ${new Date(crisis.soft_deadline_utc_ms).toLocaleString()}` : ''}</p>
+              <div className="row-wrap">{(['FIGHT', 'COUNTERMEASURE', 'RETREAT_FORTIFY'] as const).map((tactic) => <button key={tactic} className="btn btn-danger" disabled={busy} onClick={() => onCommand('RESOLVE_CRISIS', { crisis_id: crisis.id, tactic })}>{tactic === 'FIGHT' ? 'Đánh trả' : tactic === 'COUNTERMEASURE' ? 'Khắc chế' : 'Cố thủ'}</button>)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {state.foreshadowing.length > 0 && <div className="card" style={{ marginBottom: 14 }}><div className="card-title"><span>Dấu hiệu nguy cơ</span></div>{state.foreshadowing.map((clue) => <div className="subcard" key={clue.id}><strong>{clue.title}</strong><p className="muted">{clue.detail}</p>{clue.stage === 2 && <button className="btn" disabled={busy} onClick={() => onCommand('MITIGATE_THREAT', { threat_system: clue.threat_system })}>Khắc chế {clue.threat_system}</button>}</div>)}</div>}
       {world.is_hibernating && (
         <div className="banner banner-warn">
           <strong>CHẾ ĐỘ NGỦ ĐÔNG (REALCHILL):</strong> Tài nguyên đã chạm sàn bảo vệ ({meta.resources.floor}).
           Lưới Pin (`solar_grid`) vẫn tiếp tục sạc điện để phục hồi; Máy lọc nước chạy khi Điện &gt; {meta.resources.floor};
           Vườn thủy canh chạy khi Điện &amp; Nước &gt; {meta.resources.floor}. Cần Nước &amp; Điện &gt; 20 để mở lại Tầng 3–4.
+        </div>
+      )}
+
+      {state.weather && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <div className="card-title">
+            <span>Thời tiết · {state.weather.weather_code}</span>
+            <span className="stamp stamp-amber">{state.weather.source}</span>
+          </div>
+          <p style={{ margin: '4px 0 8px' }}>{state.weather.web_bulletin}</p>
+          {(() => {
+            const modifiers = state.weather.modifiers;
+            const power = modifiers.power_prod_delta ?? 0;
+            const water = modifiers.water_drain_delta ?? 0;
+            const radiation = modifiers.expedition_rad_delta ?? 0;
+            return <div className="row-wrap">
+              <span className="badge">Điện mặt trời {power >= 0 ? '+' : ''}{power}/ngày</span>
+              <span className="badge">Nước tiêu hao {water >= 0 ? '+' : ''}{water}/ngày</span>
+              <span className="badge">Thực địa xạ {radiation >= 0 ? '+' : ''}{radiation}</span>
+            </div>;
+          })()}
         </div>
       )}
 
@@ -117,6 +151,8 @@ export function BaseTab(props: {
         </div>
       </div>
 
+      {state.external_npcs.length > 0 && <div className="card" style={{ marginBottom: 14 }}><div className="card-title"><span>Liên lạc bên ngoài</span></div>{state.external_npcs.map((npc) => <div className="subcard" key={npc.npc_id}><strong>{npc.npc_id.replace('_', ' ')} · Tin cậy {npc.trust_score}</strong><p className="muted">Đang ở {npc.current_zone_id} · {npc.attitude}</p><button className="btn" disabled>Giao dịch mở khi gặp NPC trong chuyến thám hiểm</button></div>)}</div>}
+      {state.blind_vault_progress.length > 0 && <div className="card" style={{ marginBottom: 14 }}><div className="card-title"><span>Blind Vault · Chỉ số tổng hợp</span></div><div className="row-wrap">{state.blind_vault_progress.map((row) => <span className="badge" key={row.status}>{row.status}: {row.count}</span>)}</div></div>}
       <div className="grid-2" style={{ marginBottom: 14 }}>
         {/* Hồ sơ Căn cứ Trạm 09 + Ảnh tư liệu */}
         <div className="card">
@@ -163,6 +199,9 @@ export function BaseTab(props: {
           </div>
 
           <div className="row-wrap" style={{ marginTop: 12 }}>
+            <button className="btn btn-primary" disabled={busy || resources.defense >= resources.defense_max} onClick={() => onCommand('FORTIFY_BASE', {})}>Gia cố · 3 phế liệu + 4 điện → +8 phòng thủ</button>
+          </div>
+          <div className="row-wrap" style={{ marginTop: 8 }}>
             {(['clean_water', 'canned_food'] as const).map((itemId) => {
               const qty = invMap.get(itemId) ?? 0;
               const itemMeta = meta.items[itemId];
@@ -285,6 +324,26 @@ export function BaseTab(props: {
         </div>
       </div>
 
+      {scavenger && candidates.length > 0 && (
+        <div className="card">
+          <div className="card-title"><span>Ứng viên dự bị</span><span className="muted">Tuyển thêm không ảnh hưởng Scavenger hiện có</span></div>
+          <div className="grid-3">
+            {candidates.map((candidate) => (
+              <div key={candidate.id} className="subcard">
+                <strong>{candidate.name}</strong>
+                <div className="muted" style={{ margin: '6px 0 8px' }}>
+                  Đời {candidate.generation_no} · {meta.backgrounds[candidate.background_id]?.name ?? candidate.background_id}
+                </div>
+                <button className="btn btn-primary" style={{ width: '100%' }} disabled={busy}
+                  onClick={() => onCommand('RECRUIT_SCAVENGER', { candidate_id: candidate.id })}>
+                  Tuyển vào roster
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 5 Công trình */}
       <div className="card" style={{ marginBottom: 14 }}>
         <div className="card-title">
@@ -324,6 +383,8 @@ export function BaseTab(props: {
                     {curCfg?.max_recipe_tier !== undefined &&
                       `Chế Tầng ${curCfg.max_recipe_tier} · Giảm ${curCfg.repair_discount_pct}% sửa`}
                   </span>
+                  <span className={`badge ${b.condition && b.condition !== 'INTACT' ? 'badge-red' : 'badge-green'}`}>{b.condition ?? 'INTACT'}</span>
+                  {b.condition && b.condition !== 'INTACT' && <button className="btn" disabled={busy} onClick={() => onCommand('REPAIR_BUILDING', { building_id: b.building_id })}>Sửa (chi phí theo cấp)</button>}
                   <span
                     className={`badge ${b.status === 'ACTIVE' ? 'badge-green' : 'badge-amber'}`}
                   >

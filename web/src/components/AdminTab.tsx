@@ -7,6 +7,15 @@ import {
   adminGetDevices,
   adminRevokeDeviceToken,
   adminUpdateSettings,
+  adminGetRssSettings,
+  adminUpdateRssSettings,
+  adminRefreshWeather,
+  adminGetLlmSettings,
+  adminFetchLlmModels,
+  adminTestLlm,
+  adminUpdateLlm,
+  adminGetBlindVaultStats,
+  adminGenerateBlindVault,
 } from '../api/client';
 import type { CoreWorldState, DeviceSessionItem, DeviceTokenItem } from '../api/types';
 
@@ -25,6 +34,16 @@ export function AdminTab(props: {
   const [justCreated, setJustCreated] = useState<{ token: string; deviceId: string } | null>(null);
   const [resetSeed, setResetSeed] = useState('');
   const [busy, setBusy] = useState(false);
+  const [rssEnabled, setRssEnabled] = useState(false);
+  const [rssFeeds, setRssFeeds] = useState('');
+  const [llmEnabled, setLlmEnabled] = useState(false);
+  const [llmBaseUrl, setLlmBaseUrl] = useState('');
+  const [llmApiKey, setLlmApiKey] = useState('');
+  const [llmModel, setLlmModel] = useState('');
+  const [llmModels, setLlmModels] = useState<string[]>([]);
+  const [llmConfigured, setLlmConfigured] = useState(false);
+  const [vaultStats, setVaultStats] = useState<Array<{ kind: string; status: string; count: number }>>([]);
+  const [vaultTier, setVaultTier] = useState(1);
 
   async function loadAdminLists() {
     const [dRes, tRes] = await Promise.all([adminGetDevices(), adminGetDeviceTokens()]);
@@ -34,6 +53,15 @@ export function AdminTab(props: {
 
   useEffect(() => {
     void loadAdminLists();
+    void adminGetRssSettings().then((settings) => {
+      setRssEnabled(settings.enabled);
+      setRssFeeds(settings.feeds.join('\n'));
+    }).catch((err: unknown) => onToast('error', (err as Error).message));
+    void adminGetLlmSettings().then((settings) => {
+      setLlmEnabled(settings.enabled); setLlmBaseUrl(settings.base_url);
+      setLlmModel(settings.model); setLlmConfigured(settings.api_key_configured);
+    }).catch((err: unknown) => onToast('error', (err as Error).message));
+    void adminGetBlindVaultStats().then((result) => setVaultStats(result.stats)).catch((err: unknown) => onToast('error', (err as Error).message));
   }, []);
 
   async function handleSettings(body: {
@@ -104,6 +132,68 @@ export function AdminTab(props: {
 
   return (
     <div>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="card-title"><span>LLM provider (OpenAI-compatible)</span></div>
+        <p className="muted">API key được mã hóa trước khi lưu trên server và không được trả lại cho trình duyệt. Nhập base URL, fetch model, test kết nối rồi lưu. Mặc định tắt.</p>
+        <div className="row-wrap" style={{ marginBottom: 8 }}>
+          <input className="input" style={{ flex: 1, minWidth: 240 }} value={llmBaseUrl} onChange={(e) => setLlmBaseUrl(e.target.value)} placeholder="https://provider.example/v1" />
+          <input className="input" style={{ flex: 1, minWidth: 220 }} type="password" autoComplete="new-password" value={llmApiKey} onChange={(e) => setLlmApiKey(e.target.value)} placeholder={llmConfigured ? 'Đã lưu key (để trống nếu giữ nguyên)' : 'API key'} />
+          <button className="btn" disabled={busy || !llmBaseUrl || (!llmApiKey && !llmConfigured)} onClick={async () => {
+            setBusy(true); try { const result = await adminFetchLlmModels({ base_url: llmBaseUrl, api_key: llmApiKey }); setLlmModels(result.models); if (!result.models.length) onToast('error', 'Provider không trả model nào.'); }
+            catch (err) { onToast('error', (err as Error).message); } finally { setBusy(false); }
+          }}>Fetch models</button>
+        </div>
+        <div className="row-wrap" style={{ marginBottom: 8 }}>
+          <select className="input" style={{ minWidth: 240 }} value={llmModel} onChange={(e) => setLlmModel(e.target.value)}>
+            <option value="">Chọn model</option>{llmModels.map((model) => <option key={model} value={model}>{model}</option>)}
+          </select>
+          <input className="input" value={llmModel} onChange={(e) => setLlmModel(e.target.value)} placeholder="Hoặc nhập model ID" />
+          <label className="row-wrap"><input type="checkbox" checked={llmEnabled} onChange={(e) => setLlmEnabled(e.target.checked)} /> Bật LLM</label>
+        </div>
+        <div className="row-wrap">
+          <button className="btn" disabled={busy || !llmBaseUrl || !llmModel || (!llmApiKey && !llmConfigured)} onClick={async () => {
+            setBusy(true); try { const result = await adminTestLlm({ base_url: llmBaseUrl, model: llmModel, api_key: llmApiKey || undefined }); onToast('ok', result.message); }
+            catch (err) { onToast('error', (err as Error).message); } finally { setBusy(false); }
+          }}>Test connection</button>
+          <button className="btn btn-primary" disabled={busy || !llmBaseUrl || !llmModel || (!llmApiKey && !llmConfigured)} onClick={async () => {
+            setBusy(true); try { await adminUpdateLlm({ enabled: llmEnabled, base_url: llmBaseUrl, model: llmModel, api_key: llmApiKey || undefined }); setLlmApiKey(''); setLlmConfigured(true); onToast('ok', 'Đã lưu cấu hình LLM.'); }
+            catch (err) { onToast('error', (err as Error).message); } finally { setBusy(false); }
+          }}>Lưu LLM</button>
+          <span className="muted">{llmConfigured ? 'API key đã lưu' : 'Chưa lưu API key'}</span>
+        </div>
+      </div>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="card-title"><span>Weather RSS side-channel (M2)</span></div>
+        <p className="muted">RSS chỉ cung cấp tiêu đề để phân loại thời tiết. VPS vẫn quyết định và lưu trạng thái; không có feed hợp lệ thì dùng dự báo deterministic. Mỗi ngày chỉ gán một lần.</p>
+        <label className="row-wrap" style={{ marginBottom: 8 }}>
+          <input type="checkbox" checked={rssEnabled} onChange={(e) => setRssEnabled(e.target.checked)} /> Bật RSS
+        </label>
+        <textarea className="input" rows={3} value={rssFeeds} onChange={(e) => setRssFeeds(e.target.value)} placeholder="Một URL HTTP(S) mỗi dòng, tối đa 3" style={{ width: '100%', marginBottom: 8 }} />
+        <div className="row-wrap">
+          <button className="btn btn-primary" disabled={busy} onClick={async () => {
+            setBusy(true); try {
+              const feeds = rssFeeds.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+              await adminUpdateRssSettings({ enabled: rssEnabled, feeds });
+              onToast('ok', 'Đã lưu RSS.');
+            } catch (err) { onToast('error', (err as Error).message); } finally { setBusy(false); }
+          }}>Lưu RSS</button>
+          <button className="btn" disabled={busy} onClick={async () => {
+            setBusy(true); try {
+              const result = await adminRefreshWeather();
+              await onRefresh();
+              onToast('ok', result.assigned ? `Weather ${result.weather_code} đã gán.` : `Ngày này đã có weather ${result.weather_code}; không ghi đè.`);
+            } catch (err) { onToast('error', (err as Error).message); } finally { setBusy(false); }
+          }}>Lấy RSS / gán weather hôm nay</button>
+        </div>
+      </div>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="card-title"><span>Blind Vault generation</span></div>
+        <p className="muted">Counters expose kind/status only; SEALED content is never returned. Generation requires an enabled provider and validates every result before storing.</p>
+        <div className="row-wrap"><select className="input" value={vaultTier} onChange={(e) => setVaultTier(Number(e.target.value))}>{[1, 2, 3, 4].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
+          <button className="btn btn-primary" disabled={busy || !llmConfigured} onClick={async () => { setBusy(true); try { await adminGenerateBlindVault(vaultTier); const stats = await adminGetBlindVaultStats(); setVaultStats(stats.stats); onToast('ok', 'Đã tạo và niêm phong nội dung đã qua guardrail.'); } catch (err) { onToast('error', (err as Error).message); } finally { setBusy(false); } }}>Generate &amp; seal</button>
+          {vaultStats.map((row) => <span key={`${row.kind}-${row.status}`} className="badge">{row.kind} · {row.status}: {row.count}</span>)}
+        </div>
+      </div>
       <div className="grid-2" style={{ marginBottom: 14 }}>
         {/* Tốc độ thời gian & Timeout */}
         <div className="card">
