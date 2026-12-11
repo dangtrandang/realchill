@@ -717,6 +717,14 @@ export function replyExpeditionEvent(
   if (exp.phase !== 'WAITING_ORDER' || !exp.pending_event_json) {
     throw new DomainError('ERR_STALE_COMMAND', 'Chuyến đi không ở trạng thái chờ trả lời.');
   }
+  // A zero/null deadline means no timeout; otherwise the deadline is exclusive.
+  // Catch-up normally processes the boundary first, but domain callers must not
+  // be able to accept a reply after the deadline by bypassing the API handler.
+  if (exp.waiting_order_deadline_utc_ms != null &&
+      exp.waiting_order_deadline_utc_ms > 0 &&
+      nowUtcMs >= exp.waiting_order_deadline_utc_ms) {
+    throw new DomainError('ERR_STALE_COMMAND', 'Đã quá hạn trả lời sự kiện.');
+  }
 
   const pending = JSON.parse(exp.pending_event_json) as PendingEventPayload;
   if (pending.id !== eventId) {

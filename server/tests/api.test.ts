@@ -5,6 +5,8 @@ import { buildApp } from '../src/app.js';
 import type { EnvConfig } from '../src/config/env.js';
 import { loadGameConfig } from '../src/config/yaml-loader.js';
 import { openDatabase } from '../src/db/client.js';
+import { dispatchExpedition } from '../src/engine/expedition.js';
+import { buildEspState } from '../src/api/state-view.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const contentDir = path.resolve(__dirname, '..', '..', 'content', 'world');
@@ -104,7 +106,15 @@ describe('Realchill Phase 1 API & Auth Contract', () => {
         headers: { authorization: `Bearer ${createdToken.token}` },
       });
       expect(espStateRes.statusCode).toBe(200);
-      expect(Buffer.byteLength(espStateRes.body, 'utf8')).toBeLessThanOrEqual(3584);
+      expect(Buffer.byteLength(espStateRes.body, 'utf8')).toBeGreaterThan(0);
+      expect((await app.inject({
+        method: 'GET', url: '/api/v1/esp/state',
+        headers: { authorization: `Bearer ${createdToken.token}`, 'x-device-id': 'esp32-s3-desk' },
+      })).statusCode).toBe(200);
+      expect((await app.inject({
+        method: 'GET', url: '/api/v1/esp/state',
+        headers: { authorization: `Bearer ${createdToken.token}`, 'x-device-id': 'identity-B' },
+      })).statusCode).toBe(400);
 
       const espAdmin = await app.inject({
         method: 'GET',
@@ -163,7 +173,7 @@ describe('Realchill Phase 1 API & Auth Contract', () => {
       const webUse1 = await app.inject({
         method: 'POST',
         url: '/api/v1/commands',
-        headers: { cookie: cookiePair, 'x-device-id': 'web-chrome' },
+        headers: { cookie: cookiePair },
         payload: {
           idempotency_key: 'web-1:medkit',
           command_type: 'USE_ITEM',
@@ -172,12 +182,18 @@ describe('Realchill Phase 1 API & Auth Contract', () => {
       });
       expect(webUse1.statusCode).toBe(200);
       const revAfterWeb = webUse1.json().command_result.resulting_state_rev;
+      const identityAttempt = await app.inject({
+        method: 'POST', url: '/api/v1/commands', headers: { cookie: cookiePair },
+        payload: { idempotency_key: 'web-identity-test', device_id: 'attacker-B', command_type: 'USE_ITEM', payload: { item_id: 'clean_water' } },
+      });
+      expect(identityAttempt.statusCode).toBe(200);
+      expect((db.prepare("SELECT device_id FROM command_idempotency WHERE idempotency_key = 'web-identity-test'").get() as { device_id: string }).device_id).toBe('web-owner');
 
       // Gửi lại đúng idempotency_key đó -> trả lại kết quả cũ, state_rev không tăng
       const webUseReplay = await app.inject({
         method: 'POST',
         url: '/api/v1/commands',
-        headers: { cookie: cookiePair, 'x-device-id': 'web-chrome' },
+        headers: { cookie: cookiePair },
         payload: {
           idempotency_key: 'web-1:medkit',
           command_type: 'USE_ITEM',
@@ -201,11 +217,10 @@ describe('Realchill Phase 1 API & Auth Contract', () => {
       const espSync = await app.inject({
         method: 'POST',
         url: '/api/v1/esp/sync',
-        headers: { authorization: `Bearer ${env.bootstrapDeviceToken}`, 'x-device-id': 'esp32-desk' },
+        headers: { authorization: `Bearer ${env.bootstrapDeviceToken}` },
         payload: {
           protocol_version: 1,
           world_id: worldId,
-          device_id: 'esp32-desk',
           commands: [
             { command_id: 'esp32-desk:1:med', client_seq: 1, command_type: 'USE_ITEM', payload: { item_id: 'herbal_medkit' } },
             { command_id: 'esp32-desk:2:water', client_seq: 2, command_type: 'USE_ITEM', payload: { item_id: 'clean_water' } },
@@ -220,7 +235,7 @@ describe('Realchill Phase 1 API & Auth Contract', () => {
       expect(body.world_id).toBe(worldId);
       expect(body.state.world_id).toBe(worldId);
       expect(body.state.revision).toBe(body.revision);
-      expect(Buffer.byteLength(JSON.stringify(body.state), 'utf8')).toBeLessThanOrEqual(3584);
+      expect(Buffer.byteLength(JSON.stringify(body.state), 'utf8')).toBeGreaterThan(0);
 
       // Kiểm tra mọi encounter trong YAML đều tuân thủ giới hạn hiển thị ESP32
       for (const enc of config.encounters) {
@@ -275,6 +290,7 @@ describe('Realchill Phase 1 API & Auth Contract', () => {
       });
       expect(stateAfterReset.statusCode).toBe(200);
       expect(stateAfterReset.json().world_id).toBe(resetRes.json().world_id);
+      expect(stateAfterReset.json().revision).toBe(1);
       const oldWorldReplay = await app.inject({
         method: 'POST', url: '/api/v1/esp/sync',
         headers: { authorization: `Bearer ${env.bootstrapDeviceToken}` },
@@ -289,6 +305,80 @@ describe('Realchill Phase 1 API & Auth Contract', () => {
       await app.close();
       db.close();
     }
+  });
+
+  it('replays an accepted REPLY_EVENT through ESP sync without applying gameplay twice', async () => {
+    const db = openDatabase(':memory:');
+    const env = createTestEnv();
+    env.bootstrapDeviceToken = 'reply-replay-token';
+    const app = await buildApp({ db, config, env, logger: false });
+    try {
+      const stateRes = await app.inject({ method: 'GET', url: '/api/v1/esp/state', headers: { authorization: `Bearer ${env.bootstrapDeviceToken}` } });
+      const worldId = stateRes.json().world_id as string;
+      const now = Date.now();
+      const exp = dispatchExpedition(db, config, 'default', 'old_tenement', now);
+      const enc = config.encounters[0]!;
+      const choice = enc.choices[0]!;
+      db.prepare(`UPDATE expeditions SET phase='WAITING_ORDER', elapsed_active_sec=?, paused_at_utc_ms=?, waiting_order_deadline_utc_ms=NULL, pending_event_json=? WHERE id=?`)
+        .run(exp.travel_out_sec + exp.explore_sec / 2, now, JSON.stringify({ id: enc.id, kind: 'ENCOUNTER', title: enc.title, pages: enc.pages, choices: enc.choices.map(({ id, label }) => ({ id, label })) }), exp.id);
+      const payload = { protocol_version: 1, world_id: worldId, commands: [{ command_id: 'reply-once-1', command_type: 'REPLY_EVENT', payload: { expedition_id: exp.id, event_id: enc.id, choice_id: choice.id } }] };
+      const auth = { authorization: `Bearer ${env.bootstrapDeviceToken}` };
+      const first = await app.inject({ method: 'POST', url: '/api/v1/esp/sync', headers: auth, payload });
+      expect(first.statusCode).toBe(200);
+      expect(first.json().results).toEqual([{ command_id: 'reply-once-1', status: 'accepted' }]);
+      const afterFirst = {
+        expedition: db.prepare('SELECT phase, chosen_option_id, staged_loot_json FROM expeditions WHERE id=?').get(exp.id),
+        scavenger: db.prepare('SELECT hp, radiation, morale FROM scavengers WHERE id=?').get(exp.scavenger_id),
+        ledger: (db.prepare("SELECT COUNT(*) AS n FROM event_ledger WHERE world_id='default' AND event_type='EXPEDITION_EVENT_REPLIED'").get() as { n: number }).n,
+      };
+      expect((afterFirst.expedition as { phase: string }).phase).toBe('RETURNING');
+      const retry = await app.inject({ method: 'POST', url: '/api/v1/esp/sync', headers: auth, payload });
+      expect(retry.statusCode).toBe(200);
+      expect(retry.json().results).toEqual(first.json().results);
+      expect(retry.json().revision).toBe(first.json().revision);
+      expect({
+        expedition: db.prepare('SELECT phase, chosen_option_id, staged_loot_json FROM expeditions WHERE id=?').get(exp.id),
+        scavenger: db.prepare('SELECT hp, radiation, morale FROM scavengers WHERE id=?').get(exp.scavenger_id),
+        ledger: (db.prepare("SELECT COUNT(*) AS n FROM event_ledger WHERE world_id='default' AND event_type='EXPEDITION_EVENT_REPLIED'").get() as { n: number }).n,
+      }).toEqual(afterFirst);
+    } finally { await app.close(); db.close(); }
+  });
+
+  it('preserves complete large ESP core payload and reports inbox truncation', async () => {
+    const db = openDatabase(':memory:');
+    const env = createTestEnv();
+    env.bootstrapDeviceToken = 'large-state-token';
+    const app = await buildApp({ db, config, env, logger: false });
+    try {
+      const auth = { authorization: `Bearer ${env.bootstrapDeviceToken}` };
+      const initial = await app.inject({ method: 'GET', url: '/api/v1/esp/state', headers: auth });
+      const worldId = initial.json().world_id as string;
+      const now = Date.now();
+      const exp = dispatchExpedition(db, config, 'default', 'old_tenement', now);
+      const enc = config.encounters[0]!;
+      db.prepare(`UPDATE expeditions SET phase='WAITING_ORDER', pending_event_json=? WHERE id=?`).run(
+        JSON.stringify({ id: enc.id, kind: 'ENCOUNTER', title: enc.title, pages: enc.pages, choices: enc.choices.map(({ id, label }) => ({ id, label })) }), exp.id);
+      const insertStack = db.prepare('INSERT INTO inventory_stacks (world_id,item_id,qty) VALUES (?,?,?)');
+      for (let i = 0; i < 120; i++) insertStack.run('default', `fixture_item_${String(i).padStart(3, '0')}`, i + 1);
+      db.prepare("DELETE FROM event_ledger WHERE world_id='default'").run();
+      const insertLedger = db.prepare(`INSERT INTO event_ledger (event_id, world_id, event_type, actor_type, location, summary_short, occurred_at_utc_ms) VALUES (?, 'default', 'FIXTURE', 'SYSTEM', 'test', ?, ?)`);
+      for (let i = 0; i < 8; i++) insertLedger.run(`fixture-ledger-${i}`, `fixture-ledger-${i}`, now + i);
+      const state = buildEspState(db, config, 'default', now);
+      expect(Buffer.byteLength(JSON.stringify(state), 'utf8')).toBeGreaterThan(3584);
+      expect(Object.keys(state.cache.stacks).filter((key) => key.startsWith('fixture_item_'))).toHaveLength(120);
+      expect(state.cache.stacks.fixture_item_000).toBe(1);
+      expect(state.cache.stacks.fixture_item_119).toBe(120);
+      expect(state.cache.gear.length).toBeGreaterThan(0);
+      expect(state.actions.some((action) => action.cmd === 'REPLY_EVENT')).toBe(true);
+      expect(state.pending_event?.pages).toEqual(enc.pages);
+      expect(state.pending_event?.choices).toHaveLength(enc.choices.length);
+      expect(state.inbox).toHaveLength(5);
+      expect(state.inbox_truncated).toBe(true);
+      db.prepare("DELETE FROM event_ledger WHERE event_id IN ('fixture-ledger-5','fixture-ledger-6','fixture-ledger-7')").run();
+      const fiveRowsState = buildEspState(db, config, 'default', now);
+      expect(fiveRowsState.inbox).toHaveLength(5);
+      expect(fiveRowsState.inbox_truncated).toBe(false);
+    } finally { await app.close(); db.close(); }
   });
 
   it('keeps v1 command receipts across server restart and prevents effects on world mismatch', async () => {

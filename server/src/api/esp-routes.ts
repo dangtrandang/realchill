@@ -6,7 +6,7 @@ import { executeEspSyncBatch, EspWorldMismatchError } from '../commands/esp-sync
 import { EspSyncRequestSchema } from '../commands/command-types.js';
 import type { EnvConfig } from '../config/env.js';
 import type { GameConfig } from '../config/yaml-loader.js';
-import { withTx } from '../db/client.js';
+import { withGameplayTx } from '../db/client.js';
 import { makeAuthGuard } from './auth.js';
 import { buildEspState } from './state-view.js';
 
@@ -22,7 +22,7 @@ export function registerEspRoutes(
 
   app.get('/api/v1/esp/state', { preHandler: guard }, async (req) => {
     const now = Date.now();
-    return withTx(db, () => {
+    return withGameplayTx(db, INTERNAL_WORLD_ID, () => {
       advanceWorldTo(db, config, INTERNAL_WORLD_ID, now);
       const state = buildEspState(db, config, INTERNAL_WORLD_ID, now);
       upsertDeviceSession(
@@ -70,7 +70,7 @@ export function registerEspRoutes(
       };
     } catch (error) {
       if (!(error instanceof EspWorldMismatchError)) throw error;
-      const current = withTx(db, () => {
+    const current = withGameplayTx(db, INTERNAL_WORLD_ID, () => {
         advanceWorldTo(db, config, INTERNAL_WORLD_ID, now);
         const state = buildEspState(db, config, INTERNAL_WORLD_ID, now);
         return { state, worldId: state.world_id, revision: state.revision };

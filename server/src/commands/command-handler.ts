@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { advanceWorldTo } from '../clock/catchup.js';
 import type { GameConfig } from '../config/yaml-loader.js';
-import { withTx } from '../db/client.js';
+import { withGameplayTx } from '../db/client.js';
 import {
   craftItem,
   equipGear,
@@ -140,8 +140,6 @@ function runOneInCurrentTx(
   try {
     const out = dispatchDomainCommand(db, config, worldId, cmd, nowUtcMs);
     const nextRev = world.state_rev + 1;
-    db.prepare('UPDATE worlds SET state_rev = ? WHERE id = ?').run(nextRev, worldId);
-
     const res: CommandExecutionResult = {
       idempotency_key: cmd.idempotency_key,
       command_type: cmd.command_type,
@@ -240,10 +238,11 @@ export function executeSingleCommand(
   ctx: DeviceContext,
   nowUtcMs: number
 ): CommandExecutionResult {
-  return withTx(db, () => {
+  return withGameplayTx(db, worldId, () => {
     advanceWorldTo(db, config, worldId, nowUtcMs);
     const result = runOneInCurrentTx(db, config, worldId, cmd, ctx, nowUtcMs, false);
-    upsertDeviceSession(db, worldId, ctx, result.resulting_state_rev, nowUtcMs);
+    const world = db.prepare('SELECT state_rev FROM worlds WHERE id = ?').get(worldId) as { state_rev: number };
+    upsertDeviceSession(db, worldId, ctx, world.state_rev + (result.status === 'APPLIED' ? 1 : 0), nowUtcMs);
     return result;
   });
 }
@@ -256,16 +255,12 @@ export function executeBatchCommands(
   ctx: DeviceContext,
   nowUtcMs: number
 ): CommandExecutionResult[] {
-  return withTx(db, () => {
+  return withGameplayTx(db, worldId, () => {
     advanceWorldTo(db, config, worldId, nowUtcMs);
     const results: CommandExecutionResult[] = [];
-    for (const cmd of commands) {
-      results.push(runOneInCurrentTx(db, config, worldId, cmd, ctx, nowUtcMs, true));
-    }
-    const world = db.prepare('SELECT state_rev FROM worlds WHERE id = ?').get(worldId) as {
-      state_rev: number;
-    };
-    upsertDeviceSession(db, worldId, ctx, world.state_rev, nowUtcMs);
+    for (const cmd of commands) results.push(runOneInCurrentTx(db, config, worldId, cmd, ctx, nowUtcMs, true));
+    const world = db.prepare('SELECT state_rev FROM worlds WHERE id = ?').get(worldId) as { state_rev: number };
+    upsertDeviceSession(db, worldId, ctx, world.state_rev + (results.some((r) => r.status === 'APPLIED') ? 1 : 0), nowUtcMs);
     return results;
   });
 }

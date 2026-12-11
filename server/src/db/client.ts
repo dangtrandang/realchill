@@ -71,6 +71,51 @@ export function withTx<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
+const GAMEPLAY_TABLES = [
+  'worlds', 'base_resources', 'buildings', 'scavengers', 'zone_unlocks', 'permanent_unlocks',
+  'inventory_stacks', 'gear_items', 'corpse_beacons', 'expeditions', 'crises', 'threat_cooldowns',
+  'event_ledger', 'decoded_tapes', 'threat_states', 'foreshadowing_clues',
+  'daily_weather', 'external_npcs', 'blind_vault_entries',
+] as const;
+
+function gameplaySnapshot(db: DatabaseSync, worldId: string): string {
+  const snapshot: Record<string, unknown[]> = {};
+  for (const table of GAMEPLAY_TABLES) {
+    const rows = (table === 'worlds'
+      ? db.prepare('SELECT * FROM worlds WHERE id = ?').all(worldId)
+      : db.prepare(`SELECT * FROM ${table} WHERE world_id = ? ORDER BY rowid`).all(worldId)) as Array<Record<string, unknown>>;
+    snapshot[table] = rows.map((row) => {
+      if (table === 'worlds') {
+        const { state_rev: _revision, last_advanced_at_utc_ms: _advanced, ...gameplayFields } = row;
+        return gameplayFields;
+      }
+      return row;
+    });
+  }
+  return JSON.stringify(snapshot);
+}
+
+/** One revision increment at most, and only if gameplay rows changed in this transaction. */
+export function withGameplayTx<T>(db: DatabaseSync, worldId: string, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const beforeWorld = db.prepare('SELECT protocol_world_id FROM worlds WHERE id = ?').get(worldId) as { protocol_world_id: string } | undefined;
+    const before = gameplaySnapshot(db, worldId);
+    const result = fn();
+    const after = gameplaySnapshot(db, worldId);
+    const afterWorld = db.prepare('SELECT protocol_world_id FROM worlds WHERE id = ?').get(worldId) as { protocol_world_id: string } | undefined;
+    // A reset creates a new world identity with its own initial revision (1).
+    if (before !== after && beforeWorld && afterWorld?.protocol_world_id === beforeWorld.protocol_world_id) {
+      db.prepare('UPDATE worlds SET state_rev = state_rev + 1 WHERE id = ?').run(worldId);
+    }
+    db.exec('COMMIT;');
+    return result;
+  } catch (err) {
+    try { db.exec('ROLLBACK;'); } catch { /* Ignore rollback error if transaction already closed */ }
+    throw err;
+  }
+}
+
 export async function backupDatabase(db: DatabaseSync, destPath: string): Promise<number> {
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
   return backup(db, destPath);

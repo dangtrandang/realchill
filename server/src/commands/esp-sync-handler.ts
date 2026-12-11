@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { advanceWorldTo } from '../clock/catchup.js';
 import type { GameConfig } from '../config/yaml-loader.js';
-import { withTx } from '../db/client.js';
+import { withGameplayTx } from '../db/client.js';
 import { DomainError } from '../engine/errors.js';
 import { CommandInputSchema, type EspSyncRequest } from './command-types.js';
 import { executeOneCommandInCurrentTx, upsertDeviceSession, type DeviceContext } from './command-handler.js';
@@ -30,7 +30,7 @@ export function executeEspSyncBatch(
   ctx: DeviceContext,
   nowUtcMs: number
 ): { worldId: string; revision: number; results: EspCommandAck[]; state: EspStatePayload } {
-  return withTx(db, () => {
+  const result = withGameplayTx(db, internalWorldId, () => {
     const world = db.prepare('SELECT protocol_world_id, state_rev FROM worlds WHERE id = ?').get(internalWorldId) as
       | { protocol_world_id: string; state_rev: number }
       | undefined;
@@ -116,6 +116,11 @@ export function executeEspSyncBatch(
     const state = buildEspState(db, config, internalWorldId, nowUtcMs, haptic);
     return { worldId: world.protocol_world_id, revision: finalWorld.state_rev, results, state };
   });
+  const revision = (db.prepare('SELECT state_rev FROM worlds WHERE id = ?').get(internalWorldId) as { state_rev: number }).state_rev;
+  result.revision = revision;
+  result.state.revision = revision;
+  result.state.rev = revision;
+  return result;
 }
 
 export function invalidCommandAck(input: { command_id: string }, errorMessage: string): EspCommandAck {

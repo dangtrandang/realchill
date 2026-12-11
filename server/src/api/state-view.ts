@@ -57,6 +57,7 @@ export interface EspStatePayload {
     choices: Array<{ id: string; label: string }>;
   } | null;
   inbox: string[];
+  inbox_truncated: boolean;
   actions: Array<{
     cmd: string;
     label: string;
@@ -468,11 +469,12 @@ export function buildEspState(
 
   const ledgerRows = db
     .prepare(
-      'SELECT summary_short, occurred_at_utc_ms FROM event_ledger WHERE world_id = ? ORDER BY seq DESC LIMIT 5'
+      'SELECT summary_short, occurred_at_utc_ms FROM event_ledger WHERE world_id = ? ORDER BY seq DESC LIMIT 6'
     )
     .all(worldId) as Array<{ summary_short: string; occurred_at_utc_ms: number }>;
 
-  const inbox = ledgerRows.map((l) => `${formatLocalHm(l.occurred_at_utc_ms)} · ${l.summary_short}`);
+  const inboxTruncated = ledgerRows.length > 5;
+  const inbox = ledgerRows.slice(0, 5).map((l) => `${formatLocalHm(l.occurred_at_utc_ms)} · ${l.summary_short}`);
 
   const stacksRows = db
     .prepare('SELECT item_id, qty FROM inventory_stacks WHERE world_id = ? AND qty > 0')
@@ -493,7 +495,7 @@ export function buildEspState(
       payload: { expedition_id: exp.id },
     });
   } else if (alertPriority === 'RECRUIT') {
-    for (const c of candidates.slice(0, 3)) {
+    for (const c of candidates) {
       const bgName = config.backgrounds[c.background_id as keyof typeof config.backgrounds]?.name ?? c.background_id;
       actions.push({
         cmd: 'RECRUIT_SCAVENGER',
@@ -506,7 +508,7 @@ export function buildEspState(
     const unlockedRows = world.god_mode
       ? Object.keys(config.zones).map((zone_id) => ({ zone_id }))
       : (db.prepare('SELECT zone_id FROM zone_unlocks WHERE world_id = ?').all(worldId) as Array<{ zone_id: string }>);
-    for (const z of unlockedRows.slice(0, 4)) {
+    for (const z of unlockedRows) {
       const zName = config.zones[z.zone_id]?.name ?? z.zone_id;
       actions.push({
         cmd: 'DISPATCH_EXPEDITION',
@@ -533,9 +535,8 @@ export function buildEspState(
   const gearRows = db
     .prepare(
       `SELECT * FROM gear_items
-       WHERE world_id = ? AND location IN ('EQUIPPED', 'STASH')
-       ORDER BY CASE location WHEN 'EQUIPPED' THEN 0 ELSE 1 END, created_at_utc_ms DESC
-       LIMIT 8`
+       WHERE world_id = ? AND location = 'EQUIPPED'
+       ORDER BY created_at_utc_ms DESC`
     )
     .all(worldId) as unknown as GearRow[];
 
@@ -613,36 +614,18 @@ export function buildEspState(
       ? {
           id: pendingRaw.id,
           title: pendingRaw.title,
-          pages: pendingRaw.pages.slice(0, 4),
-          choices: pendingRaw.choices.slice(0, 3),
+          pages: pendingRaw.pages,
+          choices: pendingRaw.choices,
         }
       : null,
     inbox,
-    actions: actions.slice(0, 8),
+    inbox_truncated: inboxTruncated,
+    actions,
     cache: {
       stacks,
       gear: gearList,
     },
   };
-
-  // Đảm bảo cứng <= 3,584 bytes UTF-8 cho ESP32
-  while (Buffer.byteLength(JSON.stringify(payload), 'utf8') > ESP_MAX_BYTES) {
-    if (payload.inbox.length > 2) {
-      payload.inbox.pop();
-    } else if (payload.cache.gear.length > 3) {
-      payload.cache.gear.pop();
-    } else if (payload.actions.length > 4) {
-      payload.actions.pop();
-    } else if (payload.inbox.length > 0) {
-      payload.inbox.pop();
-    } else if (payload.cache.gear.length > 0) {
-      payload.cache.gear.pop();
-    } else if (payload.bulletin.length > 0) {
-      payload.bulletin = '';
-    } else {
-      break;
-    }
-  }
 
   return payload;
 }

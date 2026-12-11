@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { advanceWorldTo } from '../src/clock/catchup.js';
 import { loadGameConfig } from '../src/config/yaml-loader.js';
-import { openDatabase, withTx } from '../src/db/client.js';
+import { openDatabase, withGameplayTx, withTx } from '../src/db/client.js';
 import { bootstrapWorld } from '../src/engine/bootstrap.js';
 import {
   craftItem,
@@ -31,6 +31,25 @@ const contentDir = path.resolve(__dirname, '..', '..', 'content', 'world');
 const config = loadGameConfig(contentDir);
 
 describe('Realchill Phase 1 Engine', () => {
+  it('increments gameplay revision once per changed transaction and not for no-op gameplay writes', () => {
+    const t0 = Date.UTC(2026, 11, 1, 1, 0, 0);
+    const db = openDatabase(':memory:');
+    withTx(db, () => bootstrapWorld(db, config, { worldSeed: 'revision-test', nowUtcMs: t0 }));
+    const revision = () => (db.prepare("SELECT state_rev FROM worlds WHERE id='default'").get() as { state_rev: number }).state_rev;
+    const initial = revision();
+    withGameplayTx(db, 'default', () => {
+      db.prepare("UPDATE base_resources SET water=water-1 WHERE world_id='default'").run();
+      db.prepare("UPDATE base_resources SET water=water+1 WHERE world_id='default'").run();
+    });
+    expect(revision()).toBe(initial);
+    withGameplayTx(db, 'default', () => {
+      db.prepare("UPDATE base_resources SET water=water-1 WHERE world_id='default'").run();
+      db.prepare("UPDATE base_resources SET food=food-1 WHERE world_id='default'").run();
+    });
+    expect(revision()).toBe(initial + 1);
+    db.close();
+  });
+
   it('bootstraps deterministically with the same world_seed', () => {
     const t0 = Date.UTC(2026, 11, 1, 5, 0, 0);
     const db1 = openDatabase(':memory:');
@@ -234,6 +253,42 @@ describe('Realchill Phase 1 Engine', () => {
 
     expect(computeGearBonuses(db, config, scav).combat_power).toBe(15);
     expect(isEligibleBaseDefender(scav, [20])).toBe(true);
+  });
+
+  it('handles fixed-clock event deadlines, timeout zero, and direct late-reply rejection', () => {
+    const t0 = Date.UTC(2026, 11, 1, 1, 0, 0);
+    const enc = config.encounters[0]!;
+    const choice = enc.choices[0]!;
+    const createWaiting = (timeoutMs: number) => {
+      const db = openDatabase(':memory:');
+      withTx(db, () => bootstrapWorld(db, config, { worldSeed: `deadline-${timeoutMs}`, nowUtcMs: t0 }));
+      const exp = withTx(db, () => dispatchExpedition(db, config, 'default', 'old_tenement', t0));
+      db.prepare(`UPDATE expeditions SET phase='WAITING_ORDER', pending_event_json=?, waiting_order_deadline_utc_ms=? WHERE id=?`)
+        .run(JSON.stringify({ id: enc.id, kind: 'ENCOUNTER', title: enc.title, pages: enc.pages,
+          choices: enc.choices.map(({ id, label }) => ({ id, label })) }), timeoutMs > 0 ? t0 + timeoutMs : null, exp.id);
+      return { db, exp };
+    };
+
+    const before = createWaiting(1000);
+    expect(() => withTx(before.db, () => replyExpeditionEvent(before.db, config, 'default', before.exp.id, enc.id, choice.id, t0 + 999))).not.toThrow();
+    before.db.close();
+
+    for (const lateBy of [0, 1]) {
+      const late = createWaiting(1000);
+      const atOrAfter = t0 + 1000 + lateBy;
+      withTx(late.db, () => advanceWorldTo(late.db, config, 'default', atOrAfter));
+      const timedOut = late.db.prepare('SELECT phase, chosen_option_id FROM expeditions WHERE id=?').get(late.exp.id) as { phase: string; chosen_option_id: string };
+      expect(timedOut.phase).toBe('RETURNING');
+      expect(timedOut.chosen_option_id).toBe('SAFE_RETREAT_TIMEOUT');
+      expect(() => withTx(late.db, () => replyExpeditionEvent(late.db, config, 'default', late.exp.id, enc.id, choice.id, atOrAfter))).toThrow(/quá hạn|chờ trả lời/i);
+      late.db.close();
+    }
+
+    const infinite = createWaiting(0);
+    withTx(infinite.db, () => advanceWorldTo(infinite.db, config, 'default', t0 + 10_000));
+    expect((infinite.db.prepare('SELECT phase FROM expeditions WHERE id=?').get(infinite.exp.id) as { phase: string }).phase).toBe('WAITING_ORDER');
+    expect(() => withTx(infinite.db, () => replyExpeditionEvent(infinite.db, config, 'default', infinite.exp.id, enc.id, choice.id, t0 + 10_000))).not.toThrow();
+    infinite.db.close();
   });
 
   it('handles scavenger death, corpse_beacon creation, recruitment, and gear recovery', () => {

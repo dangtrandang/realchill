@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { advanceWorldTo } from '../clock/catchup.js';
 import type { EnvConfig } from '../config/env.js';
 import type { GameConfig } from '../config/yaml-loader.js';
-import { backupDatabase, withTx } from '../db/client.js';
+import { backupDatabase, withGameplayTx } from '../db/client.js';
 import { bootstrapWorld } from '../engine/bootstrap.js';
 import { createDeviceToken, makeAuthGuard } from './auth.js';
 
@@ -62,7 +62,7 @@ export function registerAdminRoutes(
       });
     }
 
-    const res = withTx(db, () =>
+    const res = withGameplayTx(db, 'default', () =>
       bootstrapWorld(db, config, {
         worldId: 'default',
         worldSeed: parsed.data.world_seed,
@@ -80,7 +80,7 @@ export function registerAdminRoutes(
         error: { code: 'ERR_INVALID_PAYLOAD', message: parsed.error.message },
       });
     }
-    withTx(db, () => {
+    withGameplayTx(db, 'default', () => {
       advanceWorldTo(db, config, 'default', Date.now());
       if (parsed.data.time_scale !== undefined) {
         db.prepare("UPDATE worlds SET time_scale = ? WHERE id = 'default'").run(
@@ -115,7 +115,7 @@ export function registerAdminRoutes(
     if (!encounter) {
       return reply.code(404).send({ error: { code: 'ERR_NOT_FOUND', message: 'Không tìm thấy encounter.' } });
     }
-    const result = withTx(db, () => {
+    const result = withGameplayTx(db, 'default', () => {
       advanceWorldTo(db, config, 'default', Date.now());
       const exp = db.prepare("SELECT * FROM expeditions WHERE world_id = 'default' AND phase IN ('TRAVELING_OUT', 'EXPLORING') ORDER BY started_at_utc_ms DESC LIMIT 1").get() as
         | { id: string; phase: string; elapsed_active_sec: number; travel_out_sec: number; explore_sec: number; phase_started_at_utc_ms: number; paused_at_utc_ms: number | null }
@@ -134,7 +134,6 @@ export function registerAdminRoutes(
         : exp.elapsed_active_sec;
       db.prepare(`UPDATE expeditions SET phase = 'WAITING_ORDER', elapsed_active_sec = ?, paused_at_utc_ms = ?, waiting_order_deadline_utc_ms = NULL, pending_event_json = ?, chosen_option_id = NULL WHERE id = ?`)
         .run(elapsed, now, JSON.stringify(payload), exp.id);
-      db.prepare("UPDATE worlds SET state_rev = state_rev + 1 WHERE id = 'default'").run();
       return { expedition_id: exp.id, event_title: payload.title };
     });
     if ('error' in result) {

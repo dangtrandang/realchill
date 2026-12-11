@@ -700,9 +700,9 @@ describe('Realchill Phase 1 Product Completion & E2E Scenarios', () => {
         const res = await app.inject({
           method: 'POST',
           url: '/api/v1/esp/sync',
-          headers: { authorization: `Bearer ${env.bootstrapDeviceToken}`, 'x-device-id': 'esp-sim-01' },
+          headers: { authorization: `Bearer ${env.bootstrapDeviceToken}` },
           payload: {
-            protocol_version: 1, world_id: protocolWorldId, device_id: 'esp-sim-01',
+            protocol_version: 1, world_id: protocolWorldId,
             commands: cmds.map((cmd) => ({
               command_id: cmd.idempotency_key, client_seq: cmd.client_seq,
               command_type: cmd.command_type, payload: cmd.payload,
@@ -720,9 +720,9 @@ describe('Realchill Phase 1 Product Completion & E2E Scenarios', () => {
       const replay = await app.inject({
         method: 'POST',
         url: '/api/v1/esp/sync',
-        headers: { authorization: `Bearer ${env.bootstrapDeviceToken}`, 'x-device-id': 'esp-sim-01' },
+        headers: { authorization: `Bearer ${env.bootstrapDeviceToken}` },
         payload: {
-          protocol_version: 1, world_id: protocolWorldId, device_id: 'esp-sim-01',
+          protocol_version: 1, world_id: protocolWorldId,
           commands: v1Batch,
         },
       });

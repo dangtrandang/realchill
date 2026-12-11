@@ -116,13 +116,13 @@ export function resolveRequestAuth(
       nowUtcMs,
       row.id
     );
-    const headerDevId =
-      typeof req.headers['x-device-id'] === 'string' && req.headers['x-device-id'].trim()
-        ? req.headers['x-device-id'].trim()
-        : row.device_id;
+    const headerDevId = typeof req.headers['x-device-id'] === 'string' ? req.headers['x-device-id'].trim() : undefined;
+    if (headerDevId && headerDevId !== row.device_id) {
+      return null;
+    }
     return {
       kind: 'DEVICE',
-      deviceId: headerDevId,
+      deviceId: row.device_id,
       deviceType: row.device_type,
       tokenId: row.id,
     };
@@ -140,13 +140,11 @@ export function resolveRequestAuth(
       | { session_id_hash: string; expires_at_utc_ms: number }
       | undefined;
     if (!sess || sess.expires_at_utc_ms <= nowUtcMs) return null;
-    const headerDevId =
-      typeof req.headers['x-device-id'] === 'string' && req.headers['x-device-id'].trim()
-        ? req.headers['x-device-id'].trim()
-        : 'web-owner';
+    const headerDevId = typeof req.headers['x-device-id'] === 'string' ? req.headers['x-device-id'].trim() : undefined;
+    if (headerDevId && headerDevId !== 'web-owner') return null;
     return {
       kind: 'OWNER_WEB',
-      deviceId: headerDevId,
+      deviceId: 'web-owner',
       deviceType: 'WEB',
     };
   }
@@ -156,6 +154,17 @@ export function resolveRequestAuth(
 
 export function makeAuthGuard(db: DatabaseSync, _env: EnvConfig, ownerWebOnly = false) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
+    const authHeader = req.headers.authorization;
+    const deviceHeader = typeof req.headers['x-device-id'] === 'string' ? req.headers['x-device-id'].trim() : undefined;
+    if (deviceHeader && authHeader?.startsWith('Bearer ')) {
+      const tokenRow = db.prepare('SELECT device_id FROM device_tokens WHERE token_hash = ? AND revoked_at_utc_ms IS NULL').get(sha256Hex(authHeader.slice(7).trim())) as { device_id: string } | undefined;
+      if (tokenRow && deviceHeader !== tokenRow.device_id) {
+        return reply.code(400).send({ error: { code: 'ERR_DEVICE_ID_MISMATCH', message: 'X-Device-Id must match the authenticated device.' } });
+      }
+    }
+    if (deviceHeader && !authHeader && req.cookies?.[SESSION_COOKIE_NAME] && deviceHeader !== 'web-owner') {
+      return reply.code(400).send({ error: { code: 'ERR_DEVICE_ID_MISMATCH', message: 'Web owner identity is fixed.' } });
+    }
     const principal = resolveRequestAuth(req, db, Date.now());
     if (!principal) {
       return reply.code(401).send({

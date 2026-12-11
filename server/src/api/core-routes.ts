@@ -9,7 +9,7 @@ import {
 import { BatchCommandsSchema, CommandInputSchema } from '../commands/command-types.js';
 import type { EnvConfig } from '../config/env.js';
 import type { GameConfig } from '../config/yaml-loader.js';
-import { withTx } from '../db/client.js';
+import { withGameplayTx, withTx } from '../db/client.js';
 import { makeAuthGuard } from './auth.js';
 import { buildCoreWorldState } from './state-view.js';
 
@@ -52,7 +52,7 @@ export function registerCoreRoutes(
 
   app.get('/api/v1/world/state', { preHandler: guard }, async (req) => {
     const now = Date.now();
-    return withTx(db, () => {
+    return withGameplayTx(db, 'default', () => {
       advanceWorldTo(db, config, 'default', now);
       const state = buildCoreWorldState(db, config, 'default', now);
       upsertDeviceSession(
@@ -100,7 +100,7 @@ export function registerCoreRoutes(
       'default',
       parsed.data.commands,
       {
-        deviceId: parsed.data.device_id ?? req.auth!.deviceId,
+        deviceId: req.auth!.deviceId,
         deviceType: req.auth!.deviceType,
         ip: req.ip,
       },
