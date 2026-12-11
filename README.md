@@ -12,17 +12,12 @@ Game sinh tồn hậu tận thế **RTS bất đồng bộ chơi đơn (Solo)**,
 
 ---
 
-## 2. Trạng thái hiện tại (Phase 1 Hoàn thiện + Phase 2 Tech Design v1.1 + Milestone M1 Complete)
+## 2. Trạng thái dự án
 
-- **Đặc tả thiết kế:**
-  - [docs/01-world-design.md](docs/01-world-design.md) (`v2.1`) — Luật thế giới, `Realchill`, 4 giai đoạn, 3 hệ đe dọa.
-  - [docs/02-server-spec.md](docs/02-server-spec.md) (`v1.1`) — Kiến trúc Backend lõi & API đa thiết bị.
-  - [docs/03-phase2-tech-design.md](docs/03-phase2-tech-design.md) (`v1.1` — **Đã chốt 5 quyết định, sẵn sàng M2**) — Kiến trúc Phase 2 (`Threat Engine`, `Foreshadowing`, `Crisis Queue`, `Combat Resolver` 2 lớp, `Weather RSS/LLM` opt-in, `External NPC`, `Blind Vault`).
-- **Backend (`server/`):** Fastify v5 + `node:sqlite` (WAL, `4` migrations gồm `002_decoded_tapes.sql`, `003_phase2.sql` và `004_dev_mode.sql`) + TypeScript + Zod + `15` file cấu hình YAML tại `content/world/`. Đã hoàn thiện toàn bộ Phase 1 (`idempotency_key` + Outbox batch sync, RTS timeline, offline catch-up, 3 modifier nghề nghiệp, giải mã `story_tape`, Bản Tin Radio Trạm 09 deterministic, SQLite online backup), nền tảng **Milestone M1 Phase 2** và công cụ quản trị test God Mode/encounter.
-- **Web Companion & ESP32 Simulator (`web/`):** Vite 6 + React 19 + TypeScript với giao diện hồ sơ giấy cũ (*Sepia Parchment / Bunker Dossier*), 5 tab chức năng, 11 ảnh minh họa sepia tại `web/public/art/`, bản đồ 8 khu vực phân 4 tầng kèm mã màu nhận diện, và máy giả lập ST7789 `240×135` với hàng đợi Outbox offline bền qua `localStorage`.
-- **Kiểm thử (`server/tests/`):** `21/21` test PASS trên 4 file (`engine.test.ts`, `api.test.ts`, `phase1-product.test.ts`, `phase2-m1.test.ts`), bao gồm vòng đời chơi thật từ thế giới mới lên Tầng 4, nâng cấp DB Phase 1 → Phase 2, bảo toàn `buildings.condition` qua Heartbeat/Hibernation, Outbox offline/replay/stale, và restart DB trên đĩa.
-- **Công cụ test quản trị:** Có thể bật God Mode để bỏ một số điều kiện expedition, tăng `time_scale`, và chủ động phát encounter thử tới Simulator/ESP32.
-- **Bước kế tiếp:** Deploy stack lên VPS bằng Dockge (`https://t09.hongngochuyenhoc.com/`), sau đó tiếp tục triển khai **Milestone M2** (Weather Engine & RSS Side-Channel) theo lộ trình M2 → M6.
+- Backend Phase 1 và nền tảng/schema Phase 2 M1 có trong repository; các hệ gameplay Phase 2 tiếp theo còn theo thiết kế/backlog. Xem [docs/VPS_SOURCE_OF_TRUTH.md](docs/VPS_SOURCE_OF_TRUTH.md) để biết phạm vi backend live/dormant theo code.
+- **Trạng thái deploy production VPS: chưa xác minh.** README này không khẳng định VPS đã deploy thành công, đang chạy commit nào, hoặc đã cập nhật theo repository hiện tại. Cần kiểm tra trực tiếp VPS/Dockge theo quy trình bên dưới.
+- Các tài liệu thiết kế và quy trình firmware: [docs/README.md](docs/README.md).
+
 
 ---
 
@@ -93,18 +88,70 @@ Realchill/
    *(Hoặc chạy chế độ phát triển với `npm run dev`)*
 4. Truy cập Web Companion tại `http://127.0.0.1:3000`.
 
-### Chạy bằng Docker / Dockge (VPS — `https://t09.hongngochuyenhoc.com/`)
+### Docker / Dockge trên VPS
+
+`compose.yaml` build image từ checkout local (`build.context: .`); nó không tự fetch/pull Git. Stack cần được quản lý bằng Dockge từ checkout `/opt/stacks/realchill` (hoặc thay đường dẫn dưới đây nếu cấu hình Dockge thực tế dùng thư mục khác). Không tạo stack/checkout thứ hai để cập nhật một stack đã tồn tại.
+
+#### Clone lần đầu (chỉ khi stack chưa được cài)
 
 ```bash
-git clone https://github.com/dangtrandang/realchill.git /opt/stacks/realchill
+git clone --branch main https://github.com/dangtrandang/realchill.git /opt/stacks/realchill
 cd /opt/stacks/realchill
+git status --short --branch
+git remote -v
+git rev-parse HEAD
+```
+
+Tạo/cấu hình stack trong Dockge trỏ đúng thư mục checkout này và bảo đảm các biến môi trường bí mật được cấu hình trong Dockge. Khởi tạo/build stack bằng cơ chế deploy của Dockge cho stack đó; nếu thực hiện bằng shell trên cùng thư mục/project thì dùng `docker compose up -d --build`.
+
+#### Cập nhật VPS đã cài đặt
+
+Chạy trên VPS trong chính thư mục checkout mà stack Dockge hiện tại sử dụng. Trước khi kéo code, xác minh `pwd` là thư mục stack, remote `origin` là `https://github.com/dangtrandang/realchill.git`, và branch là `main`; nếu không khớp thì dừng để xác định cấu hình thật, không pull nhầm checkout.
+
+```bash
+cd /opt/stacks/realchill
+pwd
+git remote -v
+git status --short --branch
+git branch --show-current
+git fetch origin
+git pull --ff-only origin main
+git rev-parse HEAD
+git log -1 --oneline --decorate
+```
+
+Lưu lại SHA từ `git rev-parse HEAD` làm commit được build. Nếu working tree có thay đổi chưa commit, hoặc pull không fast-forward, dừng và xử lý theo quy trình quản lý source của dự án; không tự ghi đè thay đổi. Sau khi xác nhận checkout đúng, build và cập nhật **cùng stack/project Dockge** từ thư mục đó:
+
+```bash
 docker compose up -d --build
 ```
 
-- [compose.yaml](compose.yaml) cấu hình sẵn `init: true`, `stop_grace_period: 15s` (đóng SQLite WAL an toàn), healthcheck `/api/v1/health`, mount `./data:/app/data` (lưu `game.db`) và `./content:/app/content:ro` (cấu hình YAML).
-- Trỏ Reverse Proxy (Nginx / Caddy / Cloudflare Tunnel) cho `https://t09.hongngochuyenhoc.com/` về `http://127.0.0.1:3000` (giữ header `X-Forwarded-Proto: https`).
-- Trong mục **Environment (`.env`)** trên Dockge, bắt buộc đặt `OWNER_PASSWORD=<mật khẩu mạnh>` và giữ `COOKIE_SECURE=true` (nếu test HTTP thuần không HTTPS thì đặt `COOKIE_SECURE=false`).
-- Kiểm tra container sống tại `https://t09.hongngochuyenhoc.com/api/v1/health`.
+Đây là thao tác build/recreate container dùng Compose trong checkout mà Dockge quản lý; migration tự chạy lúc backend khởi động nếu có migration mới. Không chạy lệnh này từ một thư mục khác hoặc một project Compose khác.
+
+#### Kiểm tra sau deploy
+
+```bash
+git rev-parse HEAD
+docker compose ps
+docker compose images
+docker compose logs --tail=100 realchill
+curl -fsS https://t09.hongngochuyenhoc.com/api/v1/health
+```
+
+Xác nhận SHA checkout vẫn bằng SHA đã ghi trước build, container `realchill` đang chạy/healthy, log khởi động không có lỗi, và health endpoint thành công. Có thể ghi lại image ID từ `docker compose images` cùng thời điểm kiểm tra để đối chiếu image vừa build.
+
+**Giới hạn xác nhận commit:** Compose/Dockerfile hiện không gắn Git SHA vào image hoặc endpoint health. Vì vậy SHA checkout cộng với lệnh build và thời điểm container được tạo là dấu vết vận hành để xác nhận commit đã dùng khi build, nhưng không phải bằng chứng độc lập về mã nguồn bên trong container. Để xác nhận chặt chẽ hơn, cần cơ chế provenance/image label hoặc version endpoint được thiết kế riêng; README này không giả định cơ chế đó đã tồn tại.
+
+- [compose.yaml](compose.yaml) mount `./data:/app/data` (database) và `./content:/app/content:ro` (YAML); không xóa/thay các thư mục volume khi cập nhật.
+- Reverse Proxy (Nginx / Caddy / Cloudflare Tunnel) cần chuyển `https://t09.hongngochuyenhoc.com/` về `http://127.0.0.1:3000` và giữ header `X-Forwarded-Proto: https`.
+- Trong **Environment (`.env`)** của Dockge, đặt `OWNER_PASSWORD` đủ mạnh và giữ `COOKIE_SECURE=true` khi chạy sau HTTPS.
+
+#### Khắc phục lỗi đăng nhập Web
+
+Sau khi đăng nhập thành công, Web Companion gọi các API có xác thực bằng cookie phiên chủ sở hữu. Các request đó phải gửi `X-Device-Id: web-owner`; nếu client gửi ID khác, server trả `400 ERR_DEVICE_ID_MISMATCH` cho `/api/v1/content/meta` và `/api/v1/world/state`. Client trong repository đã mặc định dùng `web-owner`. Nếu VPS đang chạy frontend cũ, cần build/deploy lại image từ checkout Git đã cập nhật theo quy trình trên; đăng nhập trả `200` nhưng không có nghĩa các API sau đó cũng đã xác thực thành công.
+
+Để chẩn đoán, xem **Response** của request bị `400` trong Network tab của trình duyệt. `GET /api/v1/auth/me` trả `401` trước khi đăng nhập là bình thường; sau khi đăng nhập, cần kiểm tra request mới và response body để xác định lỗi cụ thể.
+
 
 ### Công cụ kiểm thử trong Quản trị
 

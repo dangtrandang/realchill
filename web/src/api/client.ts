@@ -36,7 +36,7 @@ async function apiRequest<T>(
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  headers.set('X-Device-Id', options.deviceId ?? 'web-companion');
+  headers.set('X-Device-Id', options.deviceId ?? 'web-owner');
   headers.set('X-Device-Type', options.deviceType ?? 'WEB');
   if (options.bearerToken) {
     headers.set('Authorization', `Bearer ${options.bearerToken}`);
