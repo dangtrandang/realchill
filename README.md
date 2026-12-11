@@ -14,7 +14,8 @@ Game sinh tồn hậu tận thế **RTS bất đồng bộ chơi đơn (Solo)**,
 
 ## 2. Trạng thái dự án
 
-- Backend Phase 1 và nền tảng/schema Phase 2 M1 có trong repository; các hệ gameplay Phase 2 tiếp theo còn theo thiết kế/backlog. Xem [docs/VPS_SOURCE_OF_TRUTH.md](docs/VPS_SOURCE_OF_TRUTH.md) để biết phạm vi backend live/dormant theo code.
+- **Trạng thái triển khai Phase 2:** M1/roster có một phần luồng hoạt động trong Web: tuyển ứng viên dự bị và chọn Scavenger khi dispatch; migration 006 hỗ trợ world cũ. M2 đang triển khai dở. M3–M6 có module/API/UI khởi đầu nhưng chưa nghiệm thu gameplay end-to-end; backend hiện có một lỗi hồi quy trong test Phase 1 cần xử lý. Chi tiết theo milestone ở bảng bên dưới.
+- **Đã xác nhận bằng kiểm tra gần nhất:** server typecheck và Web typecheck pass. Chưa xác nhận toàn bộ backend tests/build, Web build, hoặc tất cả luồng gameplay Phase 2. Các phần đánh dấu “chờ test” không được xem là đã hoạt động hoàn chỉnh.
 - **Trạng thái deploy production VPS: chưa xác minh.** README này không khẳng định VPS đã deploy thành công, đang chạy commit nào, hoặc đã cập nhật theo repository hiện tại. Cần kiểm tra trực tiếp VPS/Dockge theo quy trình bên dưới.
 - Các tài liệu thiết kế và quy trình firmware: [docs/README.md](docs/README.md).
 
@@ -181,7 +182,20 @@ npm run build
 
 ---
 
-## 5. Tài liệu & Lộ trình 4 Giai đoạn
+## 5. Phase 2 — tiến độ triển khai
+
+| Hạng mục | Tình trạng | Đã có / còn thiếu |
+| :--- | :--- | :--- |
+| M1 — nền tảng & roster Scavenger | **Một phần đã xác nhận** | Tuyển ứng viên dự bị, chọn Scavenger cho expedition và migration 006 đã có. Roster chưa phải hệ dân số/cư dân; các mở rộng khác vẫn cần test nghiệm thu. |
+| LLM Admin | **Một phần triển khai — chờ kiểm tra bảo mật/test** | Có form URL/API key/model, fetch model, test kết nối, lưu; có API và mã hóa khóa lưu trữ. Chưa đủ bảo vệ URL provider trước SSRF và chưa có bộ test đầy đủ; chưa coi là sẵn sàng dùng. |
+| M2 — Weather & RSS | **Đang triển khai dở** | Có weather deterministic, một phần modifiers/heartbeat và giao diện/cấu hình RSS cơ bản. RSS ingest/LLM side-channel, fallback lỗi và test M2 chưa được xác nhận hoàn chỉnh. |
+| M3 — Threat, Foreshadowing & Crisis | **Đang triển khai dở — chờ test** | Có module áp lực/threat, lệnh mitigation/crisis, và một phần state/UI. Cần xác minh toàn bộ causality, queue/freeze/promotion, cooldown, offline catch-up, payload và luồng xử lý trên Web. |
+| M4 — Combat v2 | **Đang triển khai dở — chờ test** | Có khung resolver/giải quyết crisis và maintenance. Chưa xác nhận field combat, đầy đủ tactic/hậu quả, safety floor và kiểm thử deterministic. |
+| M5 — External NPC & Blind Vault | **Đang triển khai dở — chờ test** | Có module NPC/trade, Blind Vault, guardrails và một phần Admin/state UI. Cần xác minh luồng encounter/trade/claim end-to-end, trust, tính bí mật payload và test. |
+| M6 — Web gameplay/UI | **Đang triển khai dở — chờ test** | Có một phần giao diện cho Admin LLM/Vault, crisis, maintenance, NPC/Vault và expedition. Chưa xác nhận mọi thao tác Phase 2 chạy trọn vẹn qua Web; ESP32 firmware không nằm trong phạm vi sửa. |
+| Kiểm thử/nghiệm thu | **Chưa đạt** | Server và Web typecheck gần nhất pass; backend test còn một lỗi hồi quy Phase 1. Chưa xác nhận đầy đủ test, build, `git diff --check` và rà soát migration/diff cuối. |
+
+**Đang triển khai dở từ M2.** M3–M6 đã có code khởi đầu nhưng chưa được xác nhận hoàn thành; không đánh dấu các milestone này là DONE cho tới khi gameplay Web end-to-end và kiểm thử tương ứng đều đạt. Chuyển đổi `battery_cell` sang `power` vẫn chờ duyệt thông số; dân số/tiếp nhận người sống sót thuộc Giai đoạn 3 và không nằm trong Phase 2.
 
 - Mục lục đặc tả: [docs/README.md](docs/README.md)
 - Thiết kế thế giới & luật chơi: [docs/01-world-design.md](docs/01-world-design.md)
@@ -191,6 +205,6 @@ npm run build
 
 **Lộ trình phát triển:**
 1. **Giai đoạn 1 (Hoàn thiện):** Sinh tồn căn cứ, Scavenger, thám hiểm 8 khu vực, loot, trang bị Random Stat, vòng lặp RTS hoàn chỉnh, Web Companion & ESP32 Simulator.
-2. **Giai đoạn 2 (Đang triển khai — M1 hoàn tất, chuẩn bị M2):** Combat Engine 2 lớp, 3 hệ đe dọa (`mutant_beast`, `mutant_flora`, `roaming_raiders`), `Foreshadowing Chain`, `CRISIS_PENDING`, bản tin thời tiết RSS/YAML, 4 External NPC & Blind Vault.
+2. **Giai đoạn 2 (đang triển khai — dở từ M2):** M1/roster có một phần luồng Web; M2 có weather deterministic và tích hợp cơ bản; M3–M5 có code khởi đầu nhưng chưa nghiệm thu; M6 UI chưa hoàn chỉnh. Xem bảng tiến độ ở trên và [docs/phase2-todo.md](docs/phase2-todo.md). Không xem các phần chưa test end-to-end là hoạt động hoàn chỉnh.
 3. **Giai đoạn 3:** Cư dân Trạm 09 (4–8 NPC), quan hệ, phân công công việc & xung đột nội bộ.
 4. **Giai đoạn 4:** Tội phạm, án mạng, điều tra chứng cứ, tư pháp & hậu quả quyền lực.
